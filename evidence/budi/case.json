@@ -1,0 +1,64 @@
+{
+  "scenario": "budi",
+  "orderCode": "OJN-482913",
+  "driver": "Budi",
+  "customer": "Rani",
+  "restaurant": "Warung Tumbar Wangi",
+  "destination": "Graha Lintang Sembada",
+  "orderDaysAgo": 2,
+  "sanctionDaysAgo": 1,
+  "sanctionTime": "09.00",
+  "notice": {
+    "file": "01-surat-sanksi.png",
+    "accusationType": "makanan_tidak_diterima",
+    "reportTime": "13.10"
+  },
+  "evidence": [
+    {
+      "file": "02-riwayat-pesanan.png",
+      "kind": "order",
+      "label": "Riwayat pesanan",
+      "addedLater": false,
+      "expect": [
+        { "type": "pickup", "time": "12.04", "orderCode": "OJN-482913", "place": "Warung Tumbar Wangi" },
+        { "type": "other", "place": "Graha Lintang Sembada" }
+      ]
+    },
+    {
+      "file": "03-riwayat-lokasi.png",
+      "kind": "location",
+      "label": "Riwayat lokasi",
+      "addedLater": false,
+      "expect": [{ "type": "arrival", "time": "12.21", "place": "Graha Lintang Sembada" }]
+    },
+    {
+      "file": "04-log-panggilan.png",
+      "kind": "call_log",
+      "label": "Log panggilan",
+      "addedLater": false,
+      "expect": [{ "type": "contact", "time": "12.22", "mentions": ["5", "lima"] }]
+    },
+    {
+      "file": "05-foto-satpam.jpg",
+      "kind": "photo",
+      "label": "Foto makanan di meja satpam",
+      "addedLater": false,
+      "expect": [{ "type": "handover", "time": "12.36", "place": null }]
+    },
+    {
+      "file": "06-chat.png",
+      "kind": "chat",
+      "label": "Chat ke pelanggan",
+      "addedLater": false,
+      "expect": [{ "type": "message", "time": "12.37", "place": null }]
+    },
+    {
+      "file": "07-foto-gedung.jpg",
+      "kind": "photo",
+      "label": "Foto nama gedung",
+      "addedLater": true,
+      "expect": [{ "type": "place", "time": null, "place": "Graha Lintang Sembada" }],
+      "alsoAllowed": ["handover"]
+    }
+  ]
+}
