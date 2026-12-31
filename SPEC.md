@@ -25,16 +25,21 @@ Login, payments, real Gojek or Grab integration, native mobile app, admin dashbo
 
 Budi, a fictional driver for the fictional platform **OjekNusa**, is accused of not delivering food.
 
+- **Order number:** OJN-482913
+- **Destination building:** Graha Lintang Sembada (an invented name)
+- **Order date:** two days before the session starts. Every time in the table below is on this date, in WIB.
+- **Sanction:** given one day before the session starts, at 09.00 WIB. The appeal deadline counts from this moment, not from the customer's report.
+
 | Time | Event | Evidence |
 |---|---|---|
 | 12.04 | Food picked up | Order history |
 | 12.21 | Arrives at the lobby | Location history |
 | 12.22 | Calls the customer 5 times | Call log |
-| 12.36 | Photographs the food at the security desk | Photo 1 |
+| 12.36 | Photographs the food at the security desk | Photo 1, with a visible 12.36 timestamp |
 | 12.37 | Tells the customer by chat | Chat screenshot |
 | 13.10 | Customer reports "not received" | Sanction notice |
 
-**The gap:** Photo 1 does not show which building it is. The agent finds this and asks for more. Budi adds Photo 2, which shows the building's name. The case moves from "Belum jelas" to "Kuat", the draft is written, Budi approves it, and it is sent.
+**The gap:** Photo 1 does not show which building it is. The chat does not name the building either, and the destination on the order screen is not proof of where the food was left. The agent finds this and asks for more. Budi adds Photo 2, which shows the building's name. The case moves from "Belum jelas" to "Kuat", the draft is written, Budi approves it, and it is sent.
 
 ## 3. Stack
 
@@ -156,7 +161,7 @@ Store this as data in `data/rulebook.ts`. Show "Aturan fiktif untuk demo" beside
 | ON-04 | Food may be left with security if the driver tried to call and told the customer |
 | ON-05 | An order marked delivered but not handed over is a serious violation |
 
-**Dates:** create sample dates relative to the moment the session starts, for example sanction = yesterday. Fixed dates would make the case expire before the judges open it. Use WIB for display and UTC in the database.
+**Dates:** create sample dates relative to the moment the session starts, for example order = two days ago and sanction = yesterday at 09.00 WIB. Times read from evidence are combined with the order date, never the sanction date. Fixed dates would make the case expire before the judges open it. Use WIB for display and UTC in the database.
 
 ## 7. Case rating
 
