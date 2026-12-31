@@ -45,6 +45,8 @@ Next.js, TypeScript, Tailwind CSS, Supabase (Postgres dan penyimpanan berkas), V
 
 Menjalankan pemeriksaan: `npm run check`. Uji tampilan: `npx playwright install chromium`, lalu `npm run test:e2e`.
 
+Uji baca bukti dengan Gemini asli: `npm run test:live`. Perlu kunci di `.env.local` dan memakai kuota: 7 panggilan, lalu 21 lagi jika putaran pertama benar. Gambar bukti sementara dibuat dengan `npm run evidence` (lihat `evidence/README.md`).
+
 ## Contoh penggunaan
 
 Akan diisi setelah kasus Budi berjalan (fase 3).
