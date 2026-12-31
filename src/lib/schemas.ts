@@ -37,6 +37,20 @@ export const factSchema = z.object({
   confidence: z.enum(["high", "medium", "low"]),
 });
 
+export const accusationTypes = ["makanan_tidak_diterima", "lainnya"] as const;
+
+/** What the AI read from the sanction notice. Code adds the dates. */
+export const noticeSchema = z.object({
+  orderCode: z.string().nullable(),
+  accusationType: z.enum(accusationTypes),
+  accusation: z.string().min(1),
+  sanction: z.string().min(1),
+  /** When the customer reported the order. */
+  reportedAt: z.iso.datetime({ offset: true }).nullable(),
+  /** When the sanction started. The deadline counts from here. */
+  sanctionedAt: z.iso.datetime({ offset: true }).nullable(),
+});
+
 /** The appeal draft. Code must still check that every claim has a source. */
 export const draftSchema = z.object({
   opening: z.string().min(1),
@@ -54,4 +68,5 @@ export const draftSchema = z.object({
 export type CaseState = (typeof caseStates)[number];
 export type Rating = (typeof ratings)[number];
 export type Fact = z.infer<typeof factSchema>;
+export type Notice = z.infer<typeof noticeSchema>;
 export type Draft = z.infer<typeof draftSchema>;
