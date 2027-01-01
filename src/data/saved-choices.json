@@ -1,1 +1,10 @@
-[]
+[
+  {
+    "optionId": "ask:R5",
+    "reason": "Kamu perlu memberikan foto yang menunjukkan nama gedung tujuan untuk membuktikan makanan ditarik di tempat yang benar.",
+    "situation": "810c7a1ebd7a8c8d76eba2b49cd882e4dfa284cde2f0217b5d3278827c990cf4",
+    "promptVersion": "1",
+    "model": "gemini-3.5-flash-lite",
+    "madeAt": "2027-01-01T12:20:59.644Z"
+  }
+]

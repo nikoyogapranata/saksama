@@ -65,5 +65,98 @@
         }
       ]
     }
+  },
+  {
+    "file": "04-log-panggilan.png",
+    "sha256": "c3d854fc4eb2b207ace871f19c75d0d5a1aab13edda69d77274ef9e0f1b486c0",
+    "promptVersion": "1",
+    "model": "gemini-3.5-flash-lite",
+    "readAt": "2027-01-01T12:20:26.302Z",
+    "kind": "facts",
+    "seen": {
+      "facts": [
+        {
+          "type": "contact",
+          "statement": "Pengemudi mencoba menelepon sebanyak 5 kali.",
+          "orderCode": "OJN-482913",
+          "place": null,
+          "sourceText": "Panggilan keluar",
+          "confidence": "high",
+          "time": "12.22"
+        }
+      ]
+    }
+  },
+  {
+    "file": "05-foto-satpam.jpg",
+    "sha256": "8b949fd8ec7473226e5d7213d2090804c983c3a0003b256dda271ba468cc5285",
+    "promptVersion": "1",
+    "model": "gemini-3.5-flash-lite",
+    "readAt": "2027-01-01T12:20:34.637Z",
+    "kind": "facts",
+    "seen": {
+      "facts": [
+        {
+          "type": "handover",
+          "statement": "Pesanan diletakkan di atas meja pos satpam.",
+          "orderCode": null,
+          "place": null,
+          "sourceText": null,
+          "confidence": "high",
+          "time": "12.36"
+        }
+      ]
+    }
+  },
+  {
+    "file": "06-chat.png",
+    "sha256": "655f59de828407679ca904d14d2794bde505b42a528c73ea354f472a96cf9e96",
+    "promptVersion": "1",
+    "model": "gemini-3.5-flash-lite",
+    "readAt": "2027-01-01T12:20:43.124Z",
+    "kind": "facts",
+    "seen": {
+      "facts": [
+        {
+          "type": "message",
+          "statement": "Pengemudi mengirim pesan kepada pelanggan.",
+          "orderCode": "OJN-482913",
+          "place": null,
+          "sourceText": "Kak, saya sudah telepon 5 kali tapi tidak diangkat. Makannya saya titipkan di meja satpam lobi ya. Terima kasih.",
+          "confidence": "high",
+          "time": "12.37"
+        }
+      ]
+    }
+  },
+  {
+    "file": "07-foto-gedung.jpg",
+    "sha256": "0e06111a4dbf0c619bd7fac8412732804bdc89e8c1855dc26ff28f5387bcb4a8",
+    "promptVersion": "1",
+    "model": "gemini-3.5-flash-lite",
+    "readAt": "2027-01-01T12:20:51.667Z",
+    "kind": "facts",
+    "seen": {
+      "facts": [
+        {
+          "type": "place",
+          "statement": "Foto menunjukkan lokasi bernama GRAHA LINTANG SEMBADA.",
+          "orderCode": null,
+          "place": "GRAHA LINTANG SEMBADA",
+          "sourceText": "GRAHA LINTANG SEMBADA",
+          "confidence": "high",
+          "time": null
+        },
+        {
+          "type": "handover",
+          "statement": "Makanan diletakkan di pos satpam.",
+          "orderCode": null,
+          "place": null,
+          "sourceText": "SATPAM",
+          "confidence": "high",
+          "time": null
+        }
+      ]
+    }
   }
 ]
