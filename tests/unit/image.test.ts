@@ -18,7 +18,7 @@ describe("image check", () => {
     expect(() => checkImage(new Uint8Array())).toThrow(/empty/);
   });
 
-  it("accepts exactly 5 MB and refuses one byte more", () => {
+  it("accepts exactly 4 MB and refuses one byte more", () => {
     const image = (size: number) => {
       const bytes = new Uint8Array(size);
       bytes.set(png);

@@ -1,7 +1,7 @@
 import "server-only";
 import { appModels } from "./ai";
 import { AiLimitError, AiUnavailableError, callModels, noQuota, type Quota } from "./call-models";
-import { aiEnv } from "./env";
+import { aiEnv, shouldMockAi } from "./env";
 import { downloadFile, isSharedSample } from "./files";
 import { SESSION_AI_CALL_LIMIT, SESSION_REREAD_LIMIT } from "./limits";
 import {
@@ -91,6 +91,7 @@ export async function readCaseImage(
   evidenceId: string,
   reread: boolean,
 ): Promise<ReadResult> {
+  shouldMockAi(); // throws on a wrongly set up production server, before anything is claimed
   const image = await startReading(sessionId, caseId, evidenceId, reread);
   if (image.result === "already_read") return "ok";
   if (image.result !== "ok") return image.result;

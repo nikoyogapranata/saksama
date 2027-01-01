@@ -26,7 +26,7 @@ export async function POST(
     const body = formSchema.safeParse(form && Object.fromEntries(form));
     if (!body.success) return problem("bad_request");
     const { file, kind, label } = body.data;
-    if (file.size > MAX_IMAGE_BYTES) return problem("invalid_image");
+    if (file.size > MAX_IMAGE_BYTES) return problem("too_large");
     const bytes = new Uint8Array(await file.arrayBuffer());
 
     let type: ImageType;

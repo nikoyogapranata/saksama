@@ -38,14 +38,16 @@ describe("npm run capture", () => {
     sanctionTime: "09.00",
   };
 
-  it("continues where it stopped and never reads photo 07", async () => {
+  it("continues where it stopped and includes photo 07", async () => {
     await expect(run(fakeModel(notice, apiError(503), apiError(503)))).rejects.toThrow(/HTTP 503/);
     expect(saved()).toHaveLength(1);
 
     const model = mockModel();
     expect(await run(model)).toEqual([]);
-    expect(model.doGenerateCalls).toHaveLength(5);
-    expect(saved().map(({ file }) => file.slice(0, 2))).toEqual(["01", "02", "03", "04", "05", "06"]);
+    expect(model.doGenerateCalls).toHaveLength(6);
+    expect(saved().map(({ file }) => file.slice(0, 2))).toEqual([
+      "01", "02", "03", "04", "05", "06", "07",
+    ]);
     expect(saved()[0]).toMatchObject({ kind: "notice", model: "test-model", seen: notice });
   });
 

@@ -20,7 +20,7 @@ type Answer = ({ kind: "notice"; seen: SeenNotice } | { kind: "facts"; seen: See
 };
 type Item = { file: string; read: (model: LanguageModel, bytes: Uint8Array) => Promise<Answer> };
 
-/** The images a case starts with. A photo added later is always read live. */
+/** All images of a case. A photo added later is read live, and its saved reading is only a backup. */
 function itemsOf(sample: SampleCase): Item[] {
   const dates = sampleCaseDates(sample, new Date());
   return [
@@ -31,16 +31,14 @@ function itemsOf(sample: SampleCase): Item[] {
         return { kind: "notice", seen, issues: compareNotice(datedNotice(seen, dates), sample, dates) };
       },
     },
-    ...sample.evidence
-      .filter(({ addedLater }) => !addedLater)
-      .map((evidence): Item => ({
-        file: evidence.file,
-        read: async (model, bytes) => {
-          const seen = await seeFacts(model, bytes);
-          const facts = datedFacts(seen, dates.orderDate);
-          return { kind: "facts", seen, issues: compareFacts(facts, evidence, sample, dates.orderDate) };
-        },
-      })),
+    ...sample.evidence.map((evidence): Item => ({
+      file: evidence.file,
+      read: async (model, bytes) => {
+        const seen = await seeFacts(model, bytes);
+        const facts = datedFacts(seen, dates.orderDate);
+        return { kind: "facts", seen, issues: compareFacts(facts, evidence, sample, dates.orderDate) };
+      },
+    })),
   ];
 }
 

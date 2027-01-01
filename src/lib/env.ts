@@ -27,13 +27,20 @@ export function aiEnv() {
 
 /**
  * Development and tests use the mock model, so they never spend the free quota.
- * AI_MODE overrides this, for example for one deliberate check by hand.
+ * AI_MODE=live is for production and for one deliberate check by hand. A
+ * production server never uses the mock model: without "live" it throws.
  */
-export function shouldMockAi() {
-  const mode = z.enum(["live", "mock"]).optional().parse(process.env.AI_MODE || undefined);
-  return mode ? mode === "mock" : process.env.NODE_ENV !== "production";
+export function shouldMockAi(): boolean {
+  const live = process.env.AI_MODE === "live";
+  if (process.env.NODE_ENV === "production" && !live) {
+    throw new Error('AI_MODE must be "live" in production');
+  }
+  return !live;
 }
 
-export function isAiConfigured() {
-  return aiSchema.safeParse(process.env).success;
+export function aiStatus(): "configured" | "not configured" | "AI_MODE must be live" {
+  if (process.env.NODE_ENV === "production" && process.env.AI_MODE !== "live") {
+    return "AI_MODE must be live";
+  }
+  return aiSchema.safeParse(process.env).success ? "configured" : "not configured";
 }

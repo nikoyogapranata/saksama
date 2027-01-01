@@ -1,5 +1,5 @@
 import { db } from "@/lib/db";
-import { isAiConfigured } from "@/lib/env";
+import { aiStatus } from "@/lib/env";
 
 export const dynamic = "force-dynamic";
 
@@ -13,9 +13,9 @@ export async function GET() {
     database = false;
   }
 
-  const ai = isAiConfigured();
+  const ai = aiStatus();
   return Response.json(
-    { database: database ? "ok" : "not ready", ai: ai ? "configured" : "not configured" },
-    { status: database && ai ? 200 : 503, headers: { "Cache-Control": "no-store" } },
+    { database: database ? "ok" : "not ready", ai },
+    { status: database && ai === "configured" ? 200 : 503, headers: { "Cache-Control": "no-store" } },
   );
 }

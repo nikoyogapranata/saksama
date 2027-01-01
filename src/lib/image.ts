@@ -1,4 +1,5 @@
-export const MAX_IMAGE_BYTES = 5 * 1024 * 1024;
+/** Also set on the storage bucket, in 0004_upload_limit.sql. */
+export const MAX_IMAGE_BYTES = 4 * 1024 * 1024;
 
 export type ImageType = "image/jpeg" | "image/png" | "image/webp";
 

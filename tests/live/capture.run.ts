@@ -6,13 +6,13 @@ import { fallbackModel } from "@/lib/ai";
 import { sampleCaseSchema } from "@/lib/sample-case";
 import { captureReadings } from "./capture";
 
-// npm run capture: makes the saved readings of Budi's first images with the fallback model.
+// npm run capture: makes the saved readings of Budi's images with the fallback model.
 if (existsSync(".env.local")) process.loadEnvFile(".env.local");
 
 const folder = new URL("../../evidence/budi/", import.meta.url);
 const readImage = (file: string) => readFileSync(new URL(file, folder));
 
-it("captures the built-in images", async () => {
+it("captures the sample images", async () => {
   const model = fallbackModel();
   console.log(`model: ${model.name}`);
   const problems = await captureReadings({

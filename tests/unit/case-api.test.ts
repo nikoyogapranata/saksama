@@ -7,6 +7,7 @@ import { POST as addEvidence } from "@/app/api/cases/[id]/evidence/route";
 import { POST as readImage } from "@/app/api/cases/[id]/read/route";
 import type { NamedModel } from "@/lib/call-models";
 import { deleteCaseFiles } from "@/lib/files";
+import { MAX_IMAGE_BYTES } from "@/lib/image";
 import { mockModel } from "@/lib/mock-model";
 import { PROMPT_VERSION } from "@/lib/read-evidence";
 import { sampleHash } from "@/lib/samples";
@@ -186,6 +187,21 @@ describe("another visitor", () => {
 });
 
 describe("reading an image", () => {
+  it("fails in production without AI_MODE=live, before it claims the image", async () => {
+    const log = vi.spyOn(console, "error").mockImplementation(() => {});
+    const found = await start();
+    vi.stubEnv("NODE_ENV", "production");
+    try {
+      expect((await read(found.id, found.evidence[1].id)).status).toBe(500);
+      expect(log).toHaveBeenCalledWith(expect.stringContaining("AI_MODE must be \"live\""));
+    } finally {
+      vi.stubEnv("NODE_ENV", "test");
+      log.mockRestore();
+    }
+    const { rows } = await pg.query("select 1 from evidence where reading_started_at is not null");
+    expect(rows).toEqual([]);
+  });
+
   it("uses a saved reading without calling the AI, and names the model that made it", async () => {
     fake.saved = [savedFor(ORDER)];
     const found = await start();
@@ -295,6 +311,15 @@ describe("files", () => {
   it("refuses a file that is not an image", async () => {
     const found = await start();
     expect((await add(found.id, "x.png", new TextEncoder().encode("hello"))).status).toBe(400);
+  });
+
+  it("refuses a file above 4 MB with its own message, and stores nothing", async () => {
+    const found = await start();
+    const before = fake.files.size;
+    const response = await add(found.id, "x.png", new Uint8Array(MAX_IMAGE_BYTES + 1));
+    expect(response.status).toBe(413);
+    expect((await response.json()).message).toContain("4 MB");
+    expect(fake.files.size).toBe(before);
   });
 
   it("never deletes a shared sample", async () => {

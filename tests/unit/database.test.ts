@@ -1,5 +1,6 @@
 import type { PGlite } from "@electric-sql/pglite";
 import { beforeAll, describe, expect, it } from "vitest";
+import { MAX_IMAGE_BYTES } from "@/lib/image";
 import { migratedPostgres, rpcOn } from "./postgres";
 
 let pg: PGlite;
@@ -46,6 +47,11 @@ describe("database rules", () => {
     } finally {
       await pg.exec("reset role");
     }
+  });
+
+  it("gives the storage bucket the same size limit as the app", async () => {
+    const { rows } = await pg.query("select file_size_limit::int as size from storage.buckets");
+    expect(rows).toEqual([{ size: MAX_IMAGE_BYTES }]);
   });
 
   it("lets only the server call the functions", async () => {

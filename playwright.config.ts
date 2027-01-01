@@ -10,10 +10,11 @@ export default defineConfig({
     viewport: { width: 390, height: 844 },
   },
   webServer: {
-    command: `npm run build && npm run start -- -p ${PORT}`,
+    // A production server refuses the mock model, so these tests use the development server.
+    command: `npm run dev -- -p ${PORT}`,
     url: `http://localhost:${PORT}`,
     timeout: 180_000,
     reuseExistingServer: false,
-    env: { AI_MODE: "mock" }, // never spend the free quota in tests
+    env: { AI_MODE: "mock", E2E: "1" }, // never spend the free quota in tests
   },
 });

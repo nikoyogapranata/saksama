@@ -1,1 +1,69 @@
-[]
+[
+  {
+    "file": "01-surat-sanksi.png",
+    "sha256": "ebf572cc2c05ac192a5e3b76b524f0e1c182415c64e562f83e30ce506c0f1e7e",
+    "promptVersion": "1",
+    "model": "gemini-3.8-flash",
+    "readAt": "2027-01-01T11:51:31.746Z",
+    "kind": "notice",
+    "seen": {
+      "orderCode": "OJN-482913",
+      "accusationType": "makanan_tidak_diterima",
+      "accusation": "Makanan tidak diterima pelanggan.",
+      "sanction": "Akun dinonaktifkan.",
+      "reportTime": "13.10",
+      "sanctionTime": "09.00"
+    }
+  },
+  {
+    "file": "02-riwayat-pesanan.png",
+    "sha256": "2a960ce2792cc90e7ae00842246fe2fb94619c89b4faa010b10f0da1da61cd31",
+    "promptVersion": "1",
+    "model": "gemini-3.8-flash",
+    "readAt": "2027-01-01T11:51:49.748Z",
+    "kind": "facts",
+    "seen": {
+      "facts": [
+        {
+          "type": "pickup",
+          "statement": "Makanan diambil dari restoran Warung Tumbar Wangi.",
+          "orderCode": "OJN-482913",
+          "place": "Warung Tumbar Wangi",
+          "sourceText": "Makanan diambil dari restoran 12.04",
+          "confidence": "high",
+          "time": "12.04"
+        },
+        {
+          "type": "other",
+          "statement": "Tujuan pengantaran adalah Graha Lintang Sembada.",
+          "orderCode": "OJN-482913",
+          "place": "Graha Lintang Sembada",
+          "sourceText": "Tujuan Graha Lintang Sembada",
+          "confidence": "high",
+          "time": null
+        }
+      ]
+    }
+  },
+  {
+    "file": "03-riwayat-lokasi.png",
+    "sha256": "081b7bffd1d8f1ecdc91d226dd3846e21ae2377aec463364e1a6b21f365d1641",
+    "promptVersion": "1",
+    "model": "gemini-3.8-flash",
+    "readAt": "2027-01-01T11:52:32.211Z",
+    "kind": "facts",
+    "seen": {
+      "facts": [
+        {
+          "type": "arrival",
+          "statement": "Pengemudi sampai di lobi Graha Lintang Sembada pada pukul 12.21.",
+          "orderCode": "OJN-482913",
+          "place": "Graha Lintang Sembada",
+          "sourceText": "Sampai di lobi 12.21\nGraha Lintang Sembada",
+          "confidence": "high",
+          "time": "12.21"
+        }
+      ]
+    }
+  }
+]
