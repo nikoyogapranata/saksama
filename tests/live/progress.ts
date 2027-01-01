@@ -8,7 +8,6 @@ const progressSchema = z.record(
   z.object({
     file: z.string(),
     model: z.string(),
-    passedAt: z.string().optional(), // written by the first version of this file
     savedAt: z.string().optional(),
     issues: z.array(z.string()).default([]),
     found: z.unknown().optional(),

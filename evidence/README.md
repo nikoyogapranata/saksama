@@ -23,6 +23,7 @@ Gambar yang ada sekarang adalah gambar sementara buatan `npm run evidence`.
 
 1. Timpa berkasnya dengan gambar baru. Nama berkas harus tetap sama.
 2. Jika nomor pesanan, nama, atau jamnya berbeda, ubah juga `case.json` di folder kasus itu. Kode tidak perlu diubah.
-3. `npm run evidence` tidak menimpa gambar yang sudah ada. Untuk membuat ulang semuanya: `npm run evidence -- --force`.
+3. Jalankan `npm run samples` untuk mengunggah gambar baru dan memperbarui daftarnya. Lalu jalankan `npm run capture`, karena hasil baca lama tidak berlaku untuk gambar baru.
+4. `npm run evidence` tidak menimpa gambar yang sudah ada. Untuk membuat ulang semuanya: `npm run evidence -- --force`.
 
 `case.json` berisi data kasus dan fakta yang seharusnya terbaca. Isinya tidak pernah dikirim ke AI.

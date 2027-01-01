@@ -1,7 +1,9 @@
+import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { checkImage } from "@/lib/image";
 import { sampleCaseSchema } from "@/lib/sample-case";
+import { sampleHash } from "@/lib/samples";
 import type { Fact } from "@/lib/schemas";
 import { atWib } from "@/lib/wib";
 import { compareFacts } from "../live/compare";
@@ -16,6 +18,15 @@ describe("Budi's evidence files", () => {
     "%s is a usable image",
     (file) => {
       expect(() => checkImage(readFileSync(new URL(file, folder)))).not.toThrow();
+    },
+  );
+
+  // If this fails after an image was replaced, run `npm run samples`.
+  it.each([sample.notice.file, ...sample.evidence.map(({ file }) => file)])(
+    "%s matches the list used by the app",
+    (file) => {
+      const hash = createHash("sha256").update(readFileSync(new URL(file, folder))).digest("hex");
+      expect(hash).toBe(sampleHash("budi", file));
     },
   );
 });

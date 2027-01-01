@@ -10,6 +10,8 @@
     "typecheck": "next typegen && tsc --noEmit",
     "test": "vitest run",
     "test:live": "vitest run --config vitest.live.config.mts",
+    "capture": "vitest run --config vitest.capture.config.mts",
+    "samples": "node scripts/samples/upload.mjs",
     "evidence": "node scripts/evidence/generate.mjs",
     "test:e2e": "playwright test",
     "check": "npm run lint && npm run typecheck && npm run test && npm run build"

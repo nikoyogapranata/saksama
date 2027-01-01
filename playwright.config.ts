@@ -14,5 +14,6 @@ export default defineConfig({
     url: `http://localhost:${PORT}`,
     timeout: 180_000,
     reuseExistingServer: false,
+    env: { AI_MODE: "mock" }, // never spend the free quota in tests
   },
 });

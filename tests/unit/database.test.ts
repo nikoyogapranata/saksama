@@ -1,10 +1,6 @@
-import { readFileSync } from "node:fs";
-import { PGlite } from "@electric-sql/pglite";
+import type { PGlite } from "@electric-sql/pglite";
 import { beforeAll, describe, expect, it } from "vitest";
-
-// Runs the real migrations in an in-memory Postgres, so no Supabase is needed.
-const read = (name: string) =>
-  readFileSync(new URL(`../../supabase/migrations/${name}`, import.meta.url), "utf8");
+import { migratedPostgres, rpcOn } from "./postgres";
 
 let pg: PGlite;
 let caseId: string;
@@ -12,24 +8,15 @@ let draftId: string;
 
 async function newCase(sessionId: string) {
   const { rows } = await pg.query<{ id: string }>(
-    `insert into cases (session_id, scenario, sanctioned_at, deadline_at)
-     values ($1, 'budi', now(), now() + interval '14 days') returning id`,
+    `insert into cases (session_id, scenario, order_date, sanctioned_at, deadline_at)
+     values ($1, 'budi', current_date, now(), now() + interval '14 days') returning id`,
     [sessionId],
   );
   return rows[0].id;
 }
 
 beforeAll(async () => {
-  pg = new PGlite();
-  // Supabase provides these; a plain Postgres does not.
-  await pg.exec(`
-    create role anon; create role authenticated; create role service_role bypassrls;
-    create schema storage;
-    create table storage.buckets (id text primary key, name text, public boolean,
-      file_size_limit bigint, allowed_mime_types text[]);
-  `);
-  await pg.exec(read("0001_init.sql"));
-  await pg.exec(read("0002_storage.sql"));
+  pg = await migratedPostgres();
 
   const session = await pg.query<{ id: string }>(
     "insert into sessions (token_hash) values ('test') returning id",
@@ -61,6 +48,26 @@ describe("database rules", () => {
     }
   });
 
+  it("lets only the server call the functions", async () => {
+    const { rows } = await pg.query(
+      `select p.proname from pg_proc p, unnest(array['anon', 'authenticated']) r (name)
+       where p.pronamespace = 'public'::regnamespace
+         and has_function_privilege(r.name, p.oid, 'execute')`,
+    );
+    expect(rows).toEqual([]);
+  });
+
+  it("refuses a file path outside samples/ and the case's own folder", async () => {
+    const add = (path: string) =>
+      pg.query(
+        `insert into evidence (case_id, position, kind, label, storage_path, sha256)
+         values ($1, 1, 'photo', 'x', $2, repeat('a', 64))`,
+        [caseId, path],
+      );
+    await expect(add(`cases/${draftId}/a.png`)).rejects.toThrow(/storage_path/);
+    await expect(add("other/a.png")).rejects.toThrow(/storage_path/);
+  });
+
   it("cannot approve a draft from another case", async () => {
     const { rows } = await pg.query<{ session_id: string }>(
       "select session_id from cases where id = $1", [caseId]);
@@ -84,5 +91,56 @@ describe("database rules", () => {
       `select ((select count(*) from cases) + (select count(*) from drafts)
         + (select count(*) from submissions))::int as n`);
     expect(rows[0].n).toBe(0);
+  });
+});
+
+describe("AI call limits", () => {
+  const daily = 3;
+  const newSession = async () =>
+    (await pg.query<{ id: string }>(
+      "insert into sessions (token_hash) values (gen_random_uuid()) returning id",
+    )).rows[0].id;
+  const reserve = (session: string, model: string, reread = false, limit = daily) =>
+    rpcOn(pg)("reserve_ai_call", {
+      p_session_id: session, p_model: model, p_is_reread: reread,
+      p_session_limit: 4, p_reread_limit: 2, p_daily_limit: limit,
+    });
+
+  it("counts each model on its own and refuses above the daily limit", async () => {
+    const [a, b] = [await newSession(), await newSession()];
+    const results = [];
+    for (const session of [a, b, a, b]) results.push(await reserve(session, "day-a"));
+    expect(results).toEqual(["ok", "ok", "ok", "daily_limit"]);
+    expect(await reserve(b, "day-b")).toBe("ok");
+    // The refused call was not counted for session b.
+    const { rows } = await pg.query("select ai_calls from sessions where id = $1", [b]);
+    expect(rows).toEqual([{ ai_calls: 2 }]);
+  });
+
+  it("limits calls and rereads per session", async () => {
+    const session = await newSession();
+    const call = (reread: boolean) => reserve(session, "session-a", reread, 100);
+    expect([await call(true), await call(true), await call(true)]).toEqual(["ok", "ok", "reread_limit"]);
+    expect([await call(false), await call(false), await call(false)]).toEqual(["ok", "ok", "session_limit"]);
+  });
+
+  it("refuses an expired session", async () => {
+    const session = await newSession();
+    await pg.query("update sessions set expires_at = now() where id = $1", [session]);
+    expect(await reserve(session, "expired")).toBe("no_session");
+  });
+
+  it("stops a model that Google says is used up", async () => {
+    await rpcOn(pg)("mark_model_used_up", { p_model: "gone", p_daily_limit: daily });
+    expect(await reserve(await newSession(), "gone")).toBe("daily_limit");
+  });
+
+  it("uses the Pacific date for the day", async () => {
+    const { rows } = await pg.query<{ same: boolean }>(
+      `select public.ai_usage_day() = (now() at time zone 'America/Los_Angeles')::date
+         and ('2027-01-02T07:59Z'::timestamptz at time zone 'America/Los_Angeles')::date = '2027-01-01'
+         and ('2027-01-02T08:00Z'::timestamptz at time zone 'America/Los_Angeles')::date = '2027-01-02' as same`,
+    );
+    expect(rows[0].same).toBe(true);
   });
 });

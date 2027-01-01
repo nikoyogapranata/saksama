@@ -32,20 +32,30 @@ Next.js, TypeScript, Tailwind CSS, Supabase (Postgres dan penyimpanan berkas), V
 | `SUPABASE_SECRET_KEY` | Kunci rahasia Supabase (`sb_secret_...`) |
 | `GOOGLE_GENERATIVE_AI_API_KEY` | Kunci API Gemini |
 | `AI_MODEL` | Nama model, contoh `gemini-3.6-flash` |
-| `DAILY_AI_CALL_LIMIT` | Batas panggilan AI per hari |
+| `AI_FALLBACK_MODEL` | Model cadangan, contoh `gemini-3.8-flash` |
+| `DAILY_AI_CALL_LIMIT` | Batas panggilan AI per hari untuk setiap model, contoh `18` |
+| `AI_MODE` | Opsional: `live` atau `mock` |
 | `CRON_SECRET` | Teks acak untuk melindungi tugas pembersihan harian |
 
 ## Memulai
 
 1. `npm install`
 2. Salin `.env.example` menjadi `.env.local`, lalu isi nilainya.
-3. Di Supabase, buka SQL Editor. Jalankan `supabase/migrations/0001_init.sql`, lalu `0002_storage.sql`.
-4. `npm run dev`, lalu buka http://localhost:3000
-5. Buka http://localhost:3000/api/health. Hasil yang benar: `{"database":"ok","ai":"configured"}`
+3. Di Supabase, buka SQL Editor. Jalankan `supabase/migrations/0001_init.sql`, `0002_storage.sql`, dan `0003_cases.sql`, sesuai urutan.
+4. `npm run samples` untuk mengunggah gambar contoh satu kali.
+5. `npm run dev`, lalu buka http://localhost:3000
+6. Buka http://localhost:3000/api/health. Hasil yang benar: `{"database":"ok","ai":"configured"}`
 
 Menjalankan pemeriksaan: `npm run check`. Uji tampilan: `npx playwright install chromium`, lalu `npm run test:e2e`.
 
-Uji baca bukti dengan Gemini asli: `npm run test:live`. Perlu kunci di `.env.local` dan memakai kuota: 7 panggilan, lalu 21 lagi jika putaran pertama benar. Gambar yang lolos di putaran pertama disimpan di `.live/`, jadi uji berikutnya melanjutkan dari sana. Tiga putaran terakhir selalu memanggil model sendiri dan menyimpan kemajuannya masing-masing, jadi bisa dilanjutkan di hari lain saat kuota harian habis. Hapus `.live/` untuk mulai dari awal. Hasil uji dicatat di `docs/test-results.md`. Gambar bukti sementara dibuat dengan `npm run evidence` (lihat `evidence/README.md`).
+Saat pengembangan dan pengujian biasa, aplikasi memakai model tiruan, bukan Gemini. Untuk satu kali cek dengan Gemini asli, isi `AI_MODE=live` di `.env.local`, lalu kosongkan lagi setelah selesai.
+
+Perintah yang memakai kuota Gemini (perlu kunci di `.env.local`):
+
+- `npm run capture`: membaca gambar 01 sampai 06 satu kali dengan `AI_FALLBACK_MODEL` dan menyimpan jawaban yang benar di `src/data/saved-readings.json`. Paling sedikit 6 panggilan. Kalau terhenti, jalankan lagi. Perintah ini melanjutkan dari gambar terakhir.
+- `npm run test:live`: membaca semua gambar Budi tiga kali dengan `AI_MODEL`, paling sedikit 21 panggilan. Setiap putaran menyimpan kemajuannya di `.live/`, jadi bisa dilanjutkan di hari lain. Hasil uji dicatat di `docs/test-results.md`.
+
+Gambar bukti sementara dibuat dengan `npm run evidence` (lihat `evidence/README.md`).
 
 ## Contoh penggunaan
 

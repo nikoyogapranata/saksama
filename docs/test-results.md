@@ -27,7 +27,7 @@ Command: `npm run test:live`. Code: `tests/live/budi.live.ts`. All data is synth
 
 The 429 is the free tier's daily limit: 20 requests per day for this model. The three rounds need at least 21 requests, so they cannot finish in one day on this tier.
 
-Since then, each round saves its own answers in `.live/` and continues on another day. Wrong answers are saved and count too. The five round 1 answers above were made before that change and were not saved, so round 1 starts again at image 01.
+Since then, the separate first pass was removed: a full test is now the three rounds. Each round saves its own answers in `.live/` and continues on another day. Wrong answers are saved and count too. The five round 1 answers above were made before that change and were not saved, so round 1 starts again at image 01.
 
 An earlier run the same way read the notice correctly, then stopped with HTTP 503. Its output was not kept, so it is not counted above.
 
