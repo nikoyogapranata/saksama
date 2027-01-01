@@ -1,20 +1,5 @@
-import { expect, test, type Page } from "@playwright/test";
-
-// The whole page is saved as a picture in test-results/screens, for a look by eye.
-const shot = async (page: Page, name: string) => {
-  await page.screenshot({ path: `test-results/screens/${name}.png`, fullPage: true });
-  const overflow = await page.evaluate(
-    () => document.documentElement.scrollWidth > document.documentElement.clientWidth,
-  );
-  expect(overflow, `${name} fits 390 px`).toBe(false);
-};
-const start = async (page: Page) => {
-  await page.goto("/");
-  await page.getByRole("button", { name: "Coba kasus Budi" }).click();
-};
-const ready = (page: Page) =>
-  expect(page.getByRole("heading", { name: /belum menunjukkan nama gedung/ })).toBeVisible();
-const rating = (page: Page) => page.getByRole("region", { name: "Penilaian bukti" });
+import { expect, test } from "@playwright/test";
+import { rating, ready, shot, start } from "./helpers";
 
 test("Budi goes from Belum jelas to Kuat with the sample photo", async ({ page }) => {
   await start(page);
@@ -29,7 +14,7 @@ test("Budi goes from Belum jelas to Kuat with the sample photo", async ({ page }
   await page.getByRole("button", { name: "Pakai foto contoh" }).click();
   await expect(rating(page)).toContainText("Kuat");
   await expect(rating(page)).toContainText("bukan jaminan");
-  await expect(page.getByRole("button", { name: "Tulis banding (segera)" })).toBeDisabled();
+  await expect(page.getByRole("button", { name: "Tulis banding" })).toBeEnabled();
   await shot(page, "6-complete");
 
   await page.reload();

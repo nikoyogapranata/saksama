@@ -4,7 +4,7 @@ import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { send } from "./case-client";
 
-export function StartCase() {
+export function StartCase({ label = "Coba kasus Budi" }: { label?: string }) {
   const router = useRouter();
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
@@ -24,9 +24,9 @@ export function StartCase() {
         type="button"
         onClick={start}
         disabled={busy}
-        className="mt-10 min-h-14 w-full rounded-lg bg-marka px-5 text-lg font-bold disabled:cursor-wait"
+        className="min-h-14 w-full rounded-lg bg-marka px-5 text-lg font-bold disabled:cursor-wait"
       >
-        {busy ? "Menyiapkan kasus…" : "Coba kasus Budi"}
+        {busy ? "Menyiapkan kasus…" : label}
       </button>
       {problem && (
         <p role="alert" className="mt-3 font-semibold">

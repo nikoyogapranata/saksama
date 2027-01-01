@@ -2,7 +2,9 @@ import "server-only";
 import { z } from "zod";
 import { db } from "./db";
 import { checkIds, checkResults, type Check } from "./checklist";
+import { letterSchema, type Letter } from "./letter";
 import { questionKinds } from "./next-step";
+import { replySchema, type Reply } from "./reply";
 import {
   caseStates,
   factTypes,
@@ -315,6 +317,127 @@ export const answerQuestion = (
       p_step: input.step,
     },
     z.enum(["ok", "not_found", "closed", "no_question"]),
+  );
+
+// Writing, approving and sending ------------------------------------------
+
+export const stages = ["sent", "reviewing", "answered"] as const;
+const appealSchema = z.object({
+  draft: z
+    .object({
+      id: z.uuid(),
+      version: z.number(),
+      content: letterSchema,
+      body: z.string(),
+      hash: z.string(),
+      created_by: z.enum(["agent", "driver"]),
+    })
+    .nullable(),
+  submission: z
+    .object({
+      sent_at: time,
+      sent_text: z.string(),
+      rating: z.enum(ratings),
+      stage: z.enum(stages),
+      reply: replySchema.nullable(),
+      replied_at: time.nullable(),
+    })
+    .nullable(),
+});
+export type StoredAppeal = z.infer<typeof appealSchema>;
+
+const own = (sessionId: string, caseId: string) => ({ p_session_id: sessionId, p_case_id: caseId });
+
+/** Null when the case does not exist or belongs to another session. */
+export const getAppeal = (sessionId: string, caseId: string) =>
+  rpc("get_appeal", own(sessionId, caseId), appealSchema.nullable());
+
+export const startWriting = (sessionId: string, caseId: string) =>
+  rpc(
+    "start_writing",
+    own(sessionId, caseId),
+    z.discriminatedUnion("result", [
+      z.object({
+        result: z.enum(["not_found", "closed", "not_ready", "expired", "already_written", "busy"]),
+      }),
+      z.object({ result: z.literal("ok"), version: z.number() }),
+    ]),
+  );
+
+export const cancelWriting = (sessionId: string, caseId: string) =>
+  rpc("cancel_writing", own(sessionId, caseId), z.unknown());
+
+type Text = { letter: Letter; body: string; hash: string };
+const textArgs = ({ letter, body, hash }: Text) => ({
+  p_content: letter,
+  p_body: body,
+  p_hash: hash,
+});
+
+export const saveDraft = (
+  sessionId: string,
+  caseId: string,
+  version: number,
+  text: Text,
+  step: Step & Pick<CheckStep, "decided_by" | "decided_model">,
+) =>
+  rpc(
+    "save_draft",
+    { ...own(sessionId, caseId), p_version: version, ...textArgs(text), p_step: step },
+    z.enum(["ok", "not_found", "stale"]),
+  );
+
+export const editDraft = (
+  sessionId: string,
+  caseId: string,
+  draftId: string,
+  text: Text,
+  statements: { id: string; text: string }[],
+  step: Step,
+) =>
+  rpc(
+    "edit_draft",
+    {
+      ...own(sessionId, caseId),
+      p_draft_id: draftId,
+      ...textArgs(text),
+      p_statements: statements,
+      p_step: step,
+    },
+    z.enum(["ok", "not_found", "closed", "stale"]),
+  );
+
+export const reopenCase = (sessionId: string, caseId: string) =>
+  rpc("reopen_case", own(sessionId, caseId), z.enum(["ok", "not_found", "closed"]));
+
+export const cancelCase = (sessionId: string, caseId: string) =>
+  rpc("cancel_case", own(sessionId, caseId), z.enum(["ok", "not_found", "already_sent"]));
+
+export const approveDraft = (sessionId: string, caseId: string, draftId: string, hash: string) =>
+  rpc(
+    "approve_draft",
+    { ...own(sessionId, caseId), p_draft_id: draftId, p_hash: hash },
+    z.enum(["ok", "not_found", "closed", "changed", "expired"]),
+  );
+
+/** Only the send route may import this. A unit test checks it. */
+export const sendAppeal = (sessionId: string, caseId: string, hash: string, step: Step) =>
+  rpc(
+    "send_appeal",
+    { ...own(sessionId, caseId), p_hash: hash, p_step: step },
+    z.enum(["ok", "not_found", "closed", "not_approved", "changed", "expired"]),
+  );
+
+export const advanceSimulation = (
+  sessionId: string,
+  caseId: string,
+  from: (typeof stages)[number],
+  reply: Reply | null,
+) =>
+  rpc(
+    "advance_simulation",
+    { ...own(sessionId, caseId), p_from: from, p_reply: reply },
+    z.enum(["ok", "not_found", "not_sent"]),
   );
 
 export const reserveAiCall = (input: {

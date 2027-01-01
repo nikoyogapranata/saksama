@@ -24,8 +24,8 @@ beforeAll(async () => {
   );
   caseId = await newCase(session.rows[0].id);
   const draft = await pg.query<{ id: string }>(
-    `insert into drafts (case_id, version, content, hash, created_by)
-     values ($1, 1, '{}', 'h', 'agent') returning id`,
+    `insert into drafts (case_id, version, content, body, hash, created_by)
+     values ($1, 1, '{}', 'x', encode(sha256('x'), 'hex'), 'agent') returning id`,
     [caseId],
   );
   draftId = draft.rows[0].id;
@@ -86,7 +86,11 @@ describe("database rules", () => {
 
   it("cannot send the same case twice", async () => {
     const send = () =>
-      pg.query("insert into submissions (case_id, draft_id) values ($1, $2)", [caseId, draftId]);
+      pg.query(
+        `insert into submissions (case_id, draft_id, sent_text, sent_hash, rating)
+         values ($1, $2, 'x', encode(sha256('x'), 'hex'), 'kuat')`,
+        [caseId, draftId],
+      );
     await send();
     await expect(send()).rejects.toThrow(/unique/);
   });

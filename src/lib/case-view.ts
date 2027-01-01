@@ -15,6 +15,8 @@ import { wibLongDate, wibTime } from "./wib";
 export type PointStatus = "proven" | "incomplete" | "conflict" | "notice";
 export type CaseView = {
   id: string;
+  /** open: evidence can still change. draft: a letter waits for approval. */
+  stage: "open" | "draft" | "sent" | "cancelled";
   /** Some starting images are not read yet. */
   reading: boolean;
   readyToCheck: boolean;
@@ -55,6 +57,9 @@ const toolNames: Record<string, string> = {
   ask_driver: "Memilih langkah berikutnya",
   continue: "Memilih langkah berikutnya",
   answer: "Menerima jawabanmu",
+  write_draft: "Menulis draf",
+  edit_draft: "Menyimpan perubahanmu",
+  send: "Mengirim banding",
 };
 
 function decidedLabel(step: StoredCase["steps"][number]): string | null {
@@ -128,14 +133,32 @@ function timelineOf(found: StoredCase): CaseView["timeline"] {
   ];
 }
 
+const stageOf = (state: StoredCase["state"]): CaseView["stage"] => {
+  switch (state) {
+    case "menulis":
+    case "menunggu_persetujuan":
+      return "draft";
+    case "terkirim":
+    case "dijawab":
+      return "sent";
+    case "dibatalkan":
+      return "cancelled";
+    default:
+      return "open";
+  }
+};
+
 export function caseView(found: StoredCase): CaseView {
   const { notice, rating, open_question: open } = found;
   const reading = found.state === "baru" || found.state === "membaca";
   return {
     id: found.id,
+    stage: stageOf(found.state),
     reading,
     readyToCheck:
-      !reading && !found.checked && found.evidence.every((e) => e.read_status !== "unread"),
+      stageOf(found.state) === "open" &&
+      !reading &&
+      !found.checked && found.evidence.every((e) => e.read_status !== "unread"),
     checked: found.checked,
     summary: notice && {
       accusation: notice.accusation,

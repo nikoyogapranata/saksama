@@ -76,12 +76,16 @@ Design for a 390 px phone first. Use large text, plain words, one main action pe
 - The draft. Tapping a claim opens its evidence.
 - Buttons: "Setujui dan kirim", "Ubah", "Batalkan".
 - Confirmation: "Banding hanya bisa dikirim satu kali. Kirim sekarang?"
-- Editing the draft cancels any earlier approval.
+- Editing the draft cancels any earlier approval. Changed text becomes the driver's own statement and loses its evidence link. Remind him: "Tulis hanya yang benar-benar terjadi." He cannot edit the gaps.
+- **Belum jelas:** say that this is his only appeal and name what is missing. The main button is "Tambah bukti dulu". Sending is the second choice.
+- **Lemah:** never write a denial. Offer an honest explanation letter, or let him keep his appeal.
+- "Batalkan" ends the case and says that nothing was sent and the appeal is unused. "Kembali ke kasus" and "Tambah bukti dulu" discard the draft and its approval, so evidence can be added.
 
 ### 4.4 Status (`/kasus/[id]/status`)
 - Sent, being reviewed, answered.
 - Button "Majukan waktu simulasi" so judges do not wait for days.
 - The answer, its reason, and what the driver can still do.
+- The exact text that was sent.
 - Button "Ulangi demo".
 
 ## 5. How the agent works
@@ -120,6 +124,8 @@ Any state before terkirim -> dibatalkan
 | `request_approval` | draft ID | Pauses the case |
 
 Code lists the allowed next steps and AI picks one. The question's wording comes from code. With only one allowed step, AI is not called. If the AI fails or a limit is reached, use a saved real choice for exactly the same situation ("Hasil tersimpan"). Without one, use the safest allowed step, labelled "Dipilih oleh aturan aplikasi". Never show a rule's choice as an AI decision.
+
+The AI writes the opening, the claims and the request. Code writes the gaps from the checklist. Code rejects a claim without a valid source, one with a time, number, order number or name that its source does not show, and any promise. After one rejection the AI tries once more. Then a saved draft is used, only if it passes the same checks on the current case.
 
 There is **no** send tool. The agent cannot send, whatever a prompt says.
 
@@ -221,19 +227,21 @@ OjekNusa's reply comes from fixed rules, not AI, and the screen says so.
 | Belum jelas | Rejected, names the missing item |
 | Lemah | Rejected, cites ON-05 |
 
+Each tap on "Majukan waktu simulasi" moves one step: sent, being reviewed, answered.
+
 ## 10. Database
 
 | Table | Main columns |
 |---|---|
 | `sessions` | id, token_hash, created_at, expires_at, ai_calls, ai_rereads |
-| `cases` | id, session_id, scenario, state, notice (jsonb), order_date, sanctioned_at, rule_code, deadline_at, rating, version, checked_version, asked_items, open_question |
+| `cases` | id, session_id, scenario, state, notice (jsonb), order_date, sanctioned_at, rule_code, deadline_at, rating, version, checked_version, asked_items, open_question, current_draft_id, writing_started_at |
 | `evidence` | id, case_id, position, kind, storage_path, sha256, label, added_at, read_status, read_source, read_model, prompt_version, read_at |
 | `facts` | id, evidence_id, type, statement, occurred_at, order_code, place, source_text, confidence |
 | `statements` | id, case_id, item_id, question, choice, answer, created_at |
 | `checks` | id, case_id, item_id, result, reason, evidence_ids |
-| `drafts` | id, case_id, version, content (jsonb), hash, created_by |
+| `drafts` | id, case_id, version, content (jsonb), body, hash, created_by |
 | `approvals` | id, case_id, draft_id, draft_hash, approved_at, revoked_at |
-| `submissions` | id, case_id (unique), draft_id, sent_at, reply (jsonb), replied_at |
+| `submissions` | id, case_id (unique), draft_id, sent_at, sent_text, sent_hash, rating, stage, reply (jsonb), replied_at |
 | `agent_steps` | id, case_id, step_no, tool, summary, reason, status, duration_ms, decided_by, decided_model, created_at |
 | `ai_usage` | day, model, call_count |
 
@@ -266,7 +274,7 @@ The free tier allows few requests per day for each model (20 for `gemini-3.6-fla
 
 - A saved reading is used only when the image hash and the prompt version match. Otherwise the image is read live. The model does not have to match, but the screen shows which model made the reading.
 - Change the prompt version only when the prompt or the output format changes.
-- `npm run capture` makes the saved readings of images 01 to 07 with the fallback model. It saves only answers that match `case.json`. The one for photo 07 is used only as "Hasil tersimpan", when both models fail. It also saves one real next-step choice for Budi.
+- `npm run capture` makes the saved readings of images 01 to 07 with the fallback model. It saves only answers that match `case.json`. The one for photo 07 is used only as "Hasil tersimpan", when both models fail. It also saves one real next-step choice and one real draft for Budi.
 - "Baca ulang dengan AI" makes a live call.
 - If the main model fails, retry once, then use the fallback model. On a 429 for the daily limit, do not retry: go straight to the fallback.
 - If both models fail on a file that is not part of a sample case, show an error with a retry button.

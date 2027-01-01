@@ -2,7 +2,7 @@ import { createHash } from "node:crypto";
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import type { LanguageModel } from "ai";
 import { callModels, noQuota, type NamedModel } from "@/lib/call-models";
-import { checkEvidence } from "@/lib/checklist";
+import { checkEvidence, destinationOf, rate } from "@/lib/checklist";
 import {
   askForChoice,
   CHOICE_PROMPT_VERSION,
@@ -10,6 +10,16 @@ import {
   savedChoicesSchema,
   situationHash,
 } from "@/lib/choose-step";
+import {
+  DRAFT_PROMPT_VERSION,
+  DraftRejectedError,
+  draftInput,
+  draftWriter,
+  savedDraftsSchema,
+  usableSavedDraft,
+  type SavedDraft,
+} from "@/lib/draft";
+import { gapsFrom } from "@/lib/letter";
 import { allowedSteps } from "@/lib/next-step";
 import {
   datedFacts,
@@ -158,4 +168,99 @@ export async function captureChoice(input: {
   saved.push({ ...value, ...key, model: model.name, madeAt: new Date().toISOString() });
   writeFileSync(savePath, `${JSON.stringify(saved, null, 2)}\n`);
   return [];
+}
+
+/**
+ * Saves one real draft for Budi's complete case, made from the saved readings of
+ * all images. It is saved only when it passes the checks the app uses.
+ */
+export async function captureDraft(input: {
+  model: NamedModel;
+  sample: SampleCase;
+  readingsPath: string;
+  savePath: string;
+  pause: () => Promise<unknown>;
+  log: (line: string) => void;
+}): Promise<string[]> {
+  const { model, sample, log, savePath } = input;
+  const readings = savedReadingsSchema.parse(JSON.parse(readFileSync(input.readingsPath, "utf8")));
+  const { orderDate, sanctionDate } = sampleCaseDates(sample, new Date());
+  const readingOf = (file: string) => {
+    const found = readings.find((r) => r.file === file && r.promptVersion === PROMPT_VERSION);
+    if (!found) throw new Error(`No saved reading of ${file}`);
+    return found;
+  };
+  const first = readingOf(sample.notice.file);
+  if (first.kind !== "notice") throw new Error("The notice was saved as evidence");
+  const notice = datedNotice(first.seen, { orderDate, sanctionDate });
+
+  const images = sample.evidence.map(({ file, kind, label }) => {
+    const reading = readingOf(file);
+    if (reading.kind !== "facts") throw new Error(`${file} was saved as a notice`);
+    return { file, kind, label, sha256: reading.sha256, facts: datedFacts(reading.seen, orderDate) };
+  });
+  const facts = images.flatMap(({ file, kind, facts }) =>
+    facts.map((fact) => ({ ...fact, evidenceId: file, kind })),
+  );
+  const checks = checkEvidence({ ...notice, facts, answers: [] });
+  const rating = rate(checks);
+  if (rating !== "kuat") return [`draft: the case is ${rating}, expected kuat`];
+
+  const draftFor = draftInput(
+    {
+      rating,
+      checks: [],
+      statements: [],
+      evidence: images.map(({ file, facts, ...image }) => ({
+        ...image,
+        id: file,
+        read_status: "read" as const,
+        facts: facts.map((fact) => ({
+          type: fact.type,
+          statement: fact.statement,
+          occurred_at: fact.occurredAt,
+          order_code: fact.orderCode,
+          place: fact.place,
+          source_text: fact.sourceText,
+          confidence: fact.confidence,
+        })),
+      })),
+    },
+    sample.orderCode,
+    gapsFrom(checks),
+    checks.some((c) => c.item === "R5" && c.result === "met") ? null : destinationOf(facts),
+  );
+
+  const saved = existsSync(savePath)
+    ? savedDraftsSchema.parse(JSON.parse(readFileSync(savePath, "utf8")))
+    : [];
+  const earlier = usableSavedDraft(saved, sample.scenario, draftFor);
+  if (earlier) {
+    log(`kept  draft, written by ${earlier.model}`);
+    return [];
+  }
+
+  await input.pause();
+  try {
+    const { value } = await callModels([model], noQuota, draftWriter(draftFor));
+    log(`draft: ${JSON.stringify(value, null, 1)}`);
+    const shaOf = (id: string) => draftFor.sources.find((s) => s.id === id)!.sha256!;
+    const entry: SavedDraft = {
+      scenario: sample.scenario,
+      promptVersion: DRAFT_PROMPT_VERSION,
+      model: model.name,
+      writtenAt: new Date().toISOString(),
+      opening: value.opening,
+      claims: value.claims.map(({ text, evidenceIds }) => ({
+        text,
+        evidence: evidenceIds.map(shaOf),
+      })),
+      request: value.request,
+    };
+    writeFileSync(savePath, `${JSON.stringify([...saved, entry], null, 2)}\n`);
+    return [];
+  } catch (error) {
+    if (error instanceof DraftRejectedError) return error.problems.map((p) => `draft: ${p}`);
+    throw error;
+  }
 }

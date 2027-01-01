@@ -3,10 +3,11 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { mockModel } from "@/lib/mock-model";
+import { savedDraftsSchema } from "@/lib/draft";
 import { sampleCase } from "@/lib/samples";
 import { savedReadingsSchema } from "@/lib/saved-readings";
 import { CHOICE_PROMPT_VERSION, savedChoicesSchema } from "@/lib/choose-step";
-import { captureChoice, captureReadings } from "../live/capture";
+import { captureChoice, captureDraft, captureReadings } from "../live/capture";
 import { apiError, fakeModel } from "./fake-model";
 
 const evidence = new URL("../../evidence/budi/", import.meta.url);
@@ -84,5 +85,25 @@ describe("npm run capture", () => {
     expect(await choose(fakeModel())).toEqual([]); // no second call
     const choices = savedChoicesSchema.parse(JSON.parse(readFileSync(join(folder, "choices.json"), "utf8")));
     expect(choices).toMatchObject([{ ...real, model: "test-model", promptVersion: CHOICE_PROMPT_VERSION }]);
+  });
+
+  it("captures one draft, once, and only one that passes the checks", async () => {
+    await run(mockModel());
+    const write = (model: ReturnType<typeof fakeModel>) =>
+      captureDraft({
+        model: { name: "test-model", model }, sample: sampleCase("budi"),
+        readingsPath: join(folder, "saved.json"), savePath: join(folder, "drafts.json"),
+        pause: async () => {}, log: () => {},
+      });
+    const wrong = {
+      opening: "Saya mengajukan banding.", request: "Mohon ditinjau kembali.",
+      claims: [{ text: "Saya tiba jam 09.00.", evidenceIds: ["E1"], statementIds: [] }],
+    };
+    expect(await write(fakeModel(wrong, wrong))).toEqual([expect.stringContaining("09.00")]);
+    expect(await write(mockModel())).toEqual([]);
+    expect(await write(fakeModel())).toEqual([]); // no second call
+    const drafts = savedDraftsSchema.parse(JSON.parse(readFileSync(join(folder, "drafts.json"), "utf8")));
+    expect(drafts).toMatchObject([{ scenario: "budi", model: "test-model" }]);
+    expect(drafts[0].claims).toHaveLength(6);
   });
 });

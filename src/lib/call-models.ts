@@ -34,6 +34,14 @@ export class AiUnavailableError extends Error {
   }
 }
 
+/** Thrown by `ask` to stop at once, without another attempt or model. */
+export class FinalError extends Error {
+  constructor(readonly reason: Error) {
+    super(reason.message);
+    this.name = "FinalError";
+  }
+}
+
 const quotaErrorSchema = z.object({
   error: z.object({
     details: z.array(
@@ -80,6 +88,7 @@ export async function callModels<T>(
       try {
         return { value: await ask(model), model: name };
       } catch (error) {
+        if (error instanceof FinalError) throw error.reason;
         const limit = rateLimit(error);
         reasons.push(`${name}: ${limit ? `HTTP 429 ${limit} limit` : reasonFor(error)}`);
         if (limit === "daily") await quota.usedUp(name);

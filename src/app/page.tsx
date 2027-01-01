@@ -60,7 +60,9 @@ export default function Home() {
           ))}
         </ol>
 
-        <StartCase />
+        <div className="mt-10">
+          <StartCase />
+        </div>
         <p className="mt-4 text-sm leading-relaxed text-redup">
           Demo ini memakai data tiruan dan platform fiktif. Jangan unggah data
           asli.

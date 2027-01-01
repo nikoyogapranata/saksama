@@ -12,6 +12,7 @@ export function Evidence({
   caseId,
   items,
   busy,
+  locked,
   canAdd,
   canUseSample,
   onReread,
@@ -20,6 +21,8 @@ export function Evidence({
   caseId: string;
   items: CaseView["evidence"];
   busy: boolean;
+  /** The letter is written, sent or cancelled, so the evidence cannot change. */
+  locked: boolean;
   /** False while the question above already offers "Tambah bukti". */
   canAdd: boolean;
   canUseSample: boolean;
@@ -72,7 +75,7 @@ export function Evidence({
                 className="mt-2 h-auto w-full rounded-lg border border-aspal/20"
               />
             </details>
-            {item.status === "read" && (
+            {item.status === "read" && !locked && (
               <button
                 type="button"
                 disabled={busy}

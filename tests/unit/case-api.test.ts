@@ -27,7 +27,9 @@ const fake = vi.hoisted(() => ({
   models: [] as unknown[],
   mock: false,
   saved: [] as unknown[],
+  choices: [] as unknown[],
 }));
+vi.mock("@/data/saved-choices.json", () => ({ default: fake.choices }));
 vi.mock("next/headers", () => ({
   cookies: async () => ({
     get: (name: string) =>
@@ -425,6 +427,21 @@ describe("checking the case", () => {
     expect(calls()).toEqual([0, 0]);
     expect(view.question.item).toBe("R5");
     expect(view.steps.at(-1).decidedBy).toBe("Dipilih oleh aturan aplikasi");
+  });
+
+  it("uses the captured choice, labelled as saved, when the AI cannot choose", async () => {
+    const real = await vi.importActual<{ default: unknown[] }>("@/data/saved-choices.json");
+    fake.choices.push(...real.default);
+    try {
+      const id = await readCase();
+      fake.mock = false;
+      useModels([apiError(503), apiError(503)], [apiError(503)]);
+      const view = await checked(id);
+      expect(view.question.item).toBe("R5");
+      expect(view.steps.at(-1).decidedBy).toMatch(/^Hasil tersimpan, dipilih AI sebelumnya/);
+    } finally {
+      fake.choices.length = 0;
+    }
   });
 
   it("names the AI only when the AI chose, and pays once for two requests", async () => {

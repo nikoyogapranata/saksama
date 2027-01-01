@@ -1,18 +1,31 @@
 "use client";
 
+import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { CaseView } from "@/lib/case-view";
-import { send, type ApiAnswer } from "../../case-client";
+import { send, sendPatiently, type ApiAnswer } from "../../case-client";
+import { StartCase } from "../../start-case";
+import { CancelCase } from "./cancel-case";
 import { Evidence } from "./evidence";
 import { Question } from "./question";
-import { Panel, primaryButton, Rating, Summary, Timeline, Trail } from "./sections";
+import {
+  PageHeader,
+  Panel,
+  primaryButton,
+  primaryLink,
+  Problem as ProblemText,
+  Rating,
+  Summary,
+  Timeline,
+  Trail,
+} from "./sections";
 
 type Busy = { kind: "reading" | "checking" | "sending"; label: string };
 type Problem = { error: string; message: string };
 
-const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
-
 export function CaseScreen({ initial }: { initial: CaseView }) {
+  const router = useRouter();
   const [view, setView] = useState(initial);
   const [busy, setBusy] = useState<Busy | null>(null);
   const [problem, setProblem] = useState<Problem | null>(null);
@@ -32,28 +45,19 @@ export function CaseScreen({ initial }: { initial: CaseView }) {
         if (fresh.ok) show(fresh.view);
         setProblem({ error: answer.error, message: answer.message });
       };
-      /** "busy" means another tab, or a request from before a refresh, is still working. */
-      const patiently = async (path: string, body: object) => {
-        let answer = await send(path, body);
-        for (let i = 0; i < 60 && !answer.ok && answer.error === "busy"; i++) {
-          await wait(3000);
-          answer = await send(path, body);
-        }
-        return answer;
-      };
 
       const waiting = (e: CaseView["evidence"][number]) =>
         e.status === "unread" || (retryFailed && e.status === "failed");
       for (const { id, label } of current.evidence.filter(waiting)) {
         setBusy({ kind: "reading", label });
-        const answer = await patiently(`${base}/read`, { evidenceId: id });
+        const answer = await sendPatiently(`${base}/read`, { evidenceId: id });
         if (!answer.ok) return failed(answer);
         show(answer.view);
       }
       // A second round is needed only when the case changed during the check.
       for (let round = 0; round < 3 && current.readyToCheck; round++) {
         setBusy({ kind: "checking", label: "Mencocokkan jam, nomor pesanan, dan tempat" });
-        const answer = await patiently(`${base}/check`, {});
+        const answer = await sendPatiently(`${base}/check`, {});
         if (!answer.ok) return failed(answer);
         show(answer.view);
       }
@@ -99,14 +103,12 @@ export function CaseScreen({ initial }: { initial: CaseView }) {
     problem.error !== "session_limit" &&
     (view.readyToCheck || view.evidence.some(({ status }) => status !== "read"));
   const isBusy = busy !== null;
+  const letterPage = `/kasus/${view.id}/periksa`;
+  const canWrite = view.stage === "open" && view.checked && !view.question && !isBusy;
 
   return (
     <main className="mx-auto min-h-dvh max-w-md bg-kabut">
-      <header className="bg-aspal px-6 pt-10 pb-8 text-white">
-        <p className="text-lg font-bold">Saksama</p>
-        <h1 className="mt-6 text-3xl font-extrabold">Kasus Budi</h1>
-        <p className="mt-2 text-white/85">Data tiruan. OjekNusa adalah platform fiktif.</p>
-      </header>
+      <PageHeader title="Kasus Budi" />
 
       <div className="space-y-10 px-6 py-8">
         <div className="space-y-4">
@@ -140,18 +142,13 @@ export function CaseScreen({ initial }: { initial: CaseView }) {
 
           {problem && (
             <Panel>
-              <div role="alert">
-                <p className="flex items-center gap-2 text-xl font-bold">
-                  <span aria-hidden="true" className="grid size-7 shrink-0 place-items-center rounded-full bg-aspal text-base text-white">
-                    !
-                  </span>
-                  {problem.error.endsWith("_limit") ? "Batas tercapai" : "Belum berhasil"}
-                </p>
-                <p className="mt-2 text-lg">{problem.message}</p>
-                {problem.error === "session_limit" && (
-                  <p className="mt-2">Hasil yang sudah ada tetap tersimpan dan bisa kamu lihat di bawah.</p>
-                )}
-              </div>
+              <ProblemText
+                title={problem.error.endsWith("_limit") ? "Batas tercapai" : undefined}
+                message={problem.message}
+              />
+              {problem.error === "session_limit" && (
+                <p className="mt-2">Hasil yang sudah ada tetap tersimpan dan bisa kamu lihat di bawah.</p>
+              )}
               {canRetry && (
                 <button
                   type="button"
@@ -176,10 +173,42 @@ export function CaseScreen({ initial }: { initial: CaseView }) {
 
           {view.rating && <Rating rating={view.rating} outdated={!view.checked} />}
 
-          {view.rating && view.checked && !view.question && !isBusy && (
-            <button type="button" disabled className={primaryButton}>
-              Tulis banding (segera)
+          {canWrite && view.rating?.value !== "lemah" && (
+            <button type="button" className={primaryButton} onClick={() => router.push(letterPage)}>
+              Tulis banding
             </button>
+          )}
+          {canWrite && view.rating?.value === "lemah" && (
+            <Panel>
+              <h2 className="text-xl font-bold">Kamu bisa menjelaskan dengan jujur</h2>
+              <p className="mt-2">
+                Saksama tidak menulis bantahan untuk kasus ini. Kamu bisa mengirim surat penjelasan,
+                atau menyimpan kesempatan bandingmu.
+              </p>
+              <div className="mt-5 space-y-3">
+                <button type="button" className={primaryButton} onClick={() => router.push(letterPage)}>
+                  Tulis surat penjelasan
+                </button>
+                <CancelCase caseId={view.id} label="Simpan kesempatan bandingku" />
+              </div>
+            </Panel>
+          )}
+          {view.stage === "draft" && (
+            <Link href={letterPage} className={primaryLink}>
+              Lihat surat
+            </Link>
+          )}
+          {view.stage === "sent" && (
+            <Link href={`/kasus/${view.id}/status`} className={primaryLink}>
+              Lihat status banding
+            </Link>
+          )}
+          {view.stage === "cancelled" && (
+            <Panel>
+              <h2 className="text-xl font-bold">Kasus ini dibatalkan</h2>
+              <p className="mt-2 mb-5">Tidak ada yang dikirim. Kesempatan bandingmu belum terpakai.</p>
+              <StartCase label="Ulangi demo" />
+            </Panel>
           )}
         </div>
 
@@ -189,7 +218,8 @@ export function CaseScreen({ initial }: { initial: CaseView }) {
           caseId={view.id}
           items={view.evidence}
           busy={isBusy}
-          canAdd={!view.reading && view.question?.kind !== "evidence"}
+          locked={view.stage !== "open"}
+          canAdd={view.stage === "open" && !view.reading && view.question?.kind !== "evidence"}
           canUseSample={view.canUseSamplePhoto}
           onReread={(id, label) =>
             submit("read", { evidenceId: id, reread: true }, `Membaca ulang: ${label}`)

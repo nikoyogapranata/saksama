@@ -1,21 +1,23 @@
 import "server-only";
 import { z } from "zod";
 import { caseView } from "./case-view";
+import { appealView } from "./appeal-view";
 import type { CheckOutcome } from "./check-case";
+import type { WriteOutcome } from "./write-draft";
 import type { ReadResult } from "./read-case";
 import { currentSession } from "./session";
-import { getCase } from "./store";
+import { getAppeal, getCase } from "./store";
 
 const headers = { "Cache-Control": "no-store" };
 
 const problems = {
   bad_request: [400, "Data yang dikirim tidak sesuai."],
   not_found: [404, "Kasus tidak ditemukan."],
-  closed: [409, "Bukti di kasus ini sudah tidak bisa diubah."],
-  busy: [409, "Gambar ini sedang dibaca. Tunggu sebentar."],
+  closed: [409, "Kasus ini sudah tidak bisa diubah."],
+  busy: [409, "Masih dikerjakan. Tunggu sebentar."],
   too_many: [409, "Paling banyak 10 bukti tambahan."],
   duplicate: [409, "Gambar ini sudah ada di kasusmu."],
-  not_ready: [409, "Semua bukti harus dibaca dulu."],
+  not_ready: [409, "Buktinya belum selesai diperiksa."],
   no_question: [409, "Pertanyaan ini sudah dijawab."],
   unsupported: [422, "Jenis tuduhan ini belum bisa diperiksa."],
   invalid_image: [400, "Berkas ini tidak bisa dipakai. Pakai gambar JPG, PNG, atau WebP."],
@@ -23,9 +25,15 @@ const problems = {
   session_limit: [429, "Batas pemakaian AI untuk sesi ini sudah habis."],
   reread_limit: [429, "Baca ulang hanya bisa dua kali. Hasil sebelumnya tetap dipakai."],
   ai_unavailable: [503, "AI sedang tidak bisa dipakai. Coba lagi nanti."],
+  not_approved: [403, "Kamu belum menyetujui isi surat ini."],
+  changed: [409, "Isi surat sudah berubah. Baca lagi sebelum menyetujui."],
+  expired: [409, "Batas waktu banding sudah lewat."],
+  already_sent: [409, "Banding sudah dikirim, jadi tidak bisa dibatalkan."],
+  not_sent: [409, "Banding belum dikirim."],
+  draft_failed: [503, "Draf belum berhasil ditulis. Kasusmu tidak berubah. Coba lagi."],
   server_error: [500, "Ada masalah di server. Coba lagi."],
 } as const satisfies Record<
-  Exclude<ReadResult | CheckOutcome, "ok">,
+  Exclude<ReadResult | CheckOutcome | WriteOutcome, "ok">,
   readonly [number, string]
 > &
   Record<string, readonly [number, string]>;
@@ -38,6 +46,17 @@ export function problem(code: keyof typeof problems) {
 export async function caseResponse(sessionId: string, caseId: string, status = 200) {
   const found = await getCase(sessionId, caseId);
   return found ? Response.json(caseView(found), { status, headers }) : problem("not_found");
+}
+
+/** The letter and its status, for the pages after the case page. */
+export async function appealResponse(sessionId: string, caseId: string) {
+  const [found, appeal] = await Promise.all([
+    getCase(sessionId, caseId),
+    getAppeal(sessionId, caseId),
+  ]);
+  return found && appeal
+    ? Response.json(appealView(found, appeal), { headers })
+    : problem("not_found");
 }
 
 /** Another visitor's case, a wrong ID and a missing session all look the same: 404. */

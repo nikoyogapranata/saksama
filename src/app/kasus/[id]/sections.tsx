@@ -3,8 +3,36 @@ import type { CaseView, PointStatus } from "@/lib/case-view";
 
 export const primaryButton =
   "min-h-14 w-full rounded-lg bg-marka px-5 text-lg font-bold disabled:cursor-not-allowed disabled:opacity-60";
+export const primaryLink = `${primaryButton} flex items-center justify-center`;
 export const secondaryButton =
   "min-h-12 w-full rounded-lg border-2 border-aspal bg-white px-5 font-bold disabled:cursor-not-allowed disabled:opacity-60";
+
+export function PageHeader({ title }: { title: string }) {
+  return (
+    <header className="bg-aspal px-6 pt-10 pb-8 text-white">
+      <p className="text-lg font-bold">Saksama</p>
+      <h1 className="mt-6 text-3xl font-extrabold">{title}</h1>
+      <p className="mt-2 text-white/85">Data tiruan. OjekNusa adalah platform fiktif.</p>
+    </header>
+  );
+}
+
+export function Problem({ title = "Belum berhasil", message }: { title?: string; message: string }) {
+  return (
+    <div role="alert">
+      <p className="flex items-center gap-2 text-xl font-bold">
+        <span
+          aria-hidden="true"
+          className="grid size-7 shrink-0 place-items-center rounded-full bg-aspal text-base text-white"
+        >
+          !
+        </span>
+        {title}
+      </p>
+      <p className="mt-2 text-lg">{message}</p>
+    </div>
+  );
+}
 
 export function Panel({ children }: { children: ReactNode }) {
   return <section className="rounded-lg border-2 border-aspal bg-white p-5">{children}</section>;

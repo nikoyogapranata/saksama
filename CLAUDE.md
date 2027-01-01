@@ -26,7 +26,7 @@ Read `SPEC.md` before any work. It is the source of truth. Build one phase at a 
 - Use the mock model in normal tests and in development. Only `npm run test:live`, `npm run capture` and a deliberate manual check (`AI_MODE=live`) call Gemini.
 - AI SDK docs for the installed version are in `node_modules/ai/docs`. Read them before writing AI code.
 - Only `src/lib/store.ts` and `src/lib/files.ts` use the database client. Cleanup may delete files from `cases/` only, never from `samples/`.
-- Raise `PROMPT_VERSION` (reading images) or `CHOICE_PROMPT_VERSION` (next step) only when that prompt or its output format changes. It cancels the saved results. Never edit `src/data/saved-*.json` by hand.
+- Raise `PROMPT_VERSION` (reading images), `CHOICE_PROMPT_VERSION` (next step) or `DRAFT_PROMPT_VERSION` (letter) only when that prompt or its output format changes. It cancels the saved results. Never edit `src/data/saved-*.json` by hand.
 - Change the database with a new file in `supabase/migrations`. Never edit one that has already been run.
 - `supabase-js` cannot run a multi-step transaction. Write the send step (SPEC section 8) as a Postgres function and call it with `rpc`. Let only `service_role` execute it.
 
