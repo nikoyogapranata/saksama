@@ -31,7 +31,7 @@ Next.js, TypeScript, Tailwind CSS, Supabase (Postgres dan penyimpanan berkas), V
 | `SUPABASE_URL` | Alamat proyek Supabase |
 | `SUPABASE_SECRET_KEY` | Kunci rahasia Supabase (`sb_secret_...`) |
 | `GOOGLE_GENERATIVE_AI_API_KEY` | Kunci API Gemini |
-| `AI_MODEL` | Nama model, contoh `gemini-3.8-flash` |
+| `AI_MODEL` | Nama model, contoh `gemini-3.6-flash` |
 | `DAILY_AI_CALL_LIMIT` | Batas panggilan AI per hari |
 | `CRON_SECRET` | Teks acak untuk melindungi tugas pembersihan harian |
 
@@ -45,7 +45,7 @@ Next.js, TypeScript, Tailwind CSS, Supabase (Postgres dan penyimpanan berkas), V
 
 Menjalankan pemeriksaan: `npm run check`. Uji tampilan: `npx playwright install chromium`, lalu `npm run test:e2e`.
 
-Uji baca bukti dengan Gemini asli: `npm run test:live`. Perlu kunci di `.env.local` dan memakai kuota: 7 panggilan, lalu 21 lagi jika putaran pertama benar. Gambar bukti sementara dibuat dengan `npm run evidence` (lihat `evidence/README.md`).
+Uji baca bukti dengan Gemini asli: `npm run test:live`. Perlu kunci di `.env.local` dan memakai kuota: 7 panggilan, lalu 21 lagi jika putaran pertama benar. Gambar yang lolos di putaran pertama disimpan di `.live/`, jadi uji berikutnya melanjutkan dari sana. Tiga putaran terakhir selalu memanggil model sendiri dan menyimpan kemajuannya masing-masing, jadi bisa dilanjutkan di hari lain saat kuota harian habis. Hapus `.live/` untuk mulai dari awal. Hasil uji dicatat di `docs/test-results.md`. Gambar bukti sementara dibuat dengan `npm run evidence` (lihat `evidence/README.md`).
 
 ## Contoh penggunaan
 

@@ -45,14 +45,15 @@ Budi, a fictional driver for the fictional platform **OjekNusa**, is accused of 
 
 - Next.js (App Router), TypeScript strict, Tailwind CSS
 - Supabase: Postgres and private file storage
-- Vercel AI SDK with Gemini. The model name comes from `AI_MODEL`, never hard-coded
+- Vercel AI SDK with Gemini, free tier only. No paid services
+- Main model `gemini-3.6-flash` (`AI_MODEL`), fallback `gemini-3.8-flash` (`AI_FALLBACK_MODEL`). Names come from the environment, never hard-coded
 - Zod for every AI output and every API input
 - Vitest for logic, Playwright for the main story
 - Deploy on Vercel
 
 Before writing AI code, read the current AI SDK docs for the installed version. Do not rely on memory.
 
-Environment variables: `SUPABASE_URL`, `SUPABASE_SECRET_KEY`, `AI_MODEL`, `GOOGLE_GENERATIVE_AI_API_KEY`, `DAILY_AI_CALL_LIMIT`, `CRON_SECRET`. Secrets stay on the server.
+Environment variables: `SUPABASE_URL`, `SUPABASE_SECRET_KEY`, `AI_MODEL`, `AI_FALLBACK_MODEL`, `GOOGLE_GENERATIVE_AI_API_KEY`, `DAILY_AI_CALL_LIMIT`, `CRON_SECRET`. Secrets stay on the server.
 
 ## 4. Screens
 
@@ -66,7 +67,7 @@ Design for a 390 px phone first. Use large text, plain words, one main action pe
 ### 4.2 Kasus (`/kasus/[id]`)
 - Sanction summary: accusation, order, rule, deadline, "Kesempatan banding: 1".
 - Timeline of the order. A point is lit when evidence supports it, hollow when evidence is missing, and marked with a warning icon when evidence conflicts. Never use colour alone.
-- Evidence list with add button.
+- Evidence list with add button. A saved reading shows the label "Dibaca AI sebelumnya" and the button "Baca ulang dengan AI" (section 11).
 - **Jejak kerja agen:** each step the agent took, what it found, and why it chose the next step.
 - When something is missing, one clear request, such as "Foto ini belum menunjukkan nama gedung. Punya bukti lain?" with "Tambah bukti" and "Saya tidak punya".
 
@@ -238,8 +239,25 @@ OjekNusa's reply comes from fixed rules, not AI, and the screen says so.
 - Uploads: JPG, PNG or WebP, 5 MB each, 10 per case. Check the real file type, not only its name.
 - Pass evidence to the model clearly marked as untrusted content.
 - Limit calls per session and per day with `DAILY_AI_CALL_LIMIT`.
-- If AI fails, retry once. For the built-in sample evidence, fall back to a saved result labelled "Hasil tersimpan". For other files, show an error with a retry button. Never pretend a saved result is live.
 - Do not log evidence contents or keys.
+
+### Saved and live AI results
+
+The free tier allows few requests per day for each model (20 for `gemini-3.6-flash`, seen on 1 January 2027).
+
+| What | Source | Label |
+|---|---|---|
+| Built-in sample images, except photo 07 | Saved reading from a real AI run | "Dibaca AI sebelumnya", with the button "Baca ulang dengan AI" |
+| New evidence, including photo 07 | Live | None |
+| Choosing the next step, writing the draft | Live | None |
+| Any of the live items in a sample case, when both models fail | Saved result from a real run | "Hasil tersimpan" |
+
+- A saved reading is used only when the image hash, the model and the prompt version all match. Otherwise the image is read live.
+- "Baca ulang dengan AI" makes a live call.
+- If the main model fails, retry once, then use the fallback model. On a 429 for the daily limit, do not retry: go straight to the fallback.
+- If both models fail on a file that is not part of a sample case, show an error with a retry button.
+- Saved results come only from real runs. Never write or edit one by hand, and never present one as live.
+- Normal tests and development use the mock model.
 
 ## 12. Sample cases
 
@@ -264,7 +282,7 @@ OjekNusa's reply comes from fixed rules, not AI, and the screen says so.
 
 **End to end:** Budi's full story on a phone-sized screen, then "Ulangi demo".
 
-**With the live model:** run all five sample cases three times each and record the results in `docs/test-results.md`.
+**With the live model:** run all five sample cases three times each and record the results, with the model used, in `docs/test-results.md`. Every round makes its own calls. A round may save its own progress and continue on another day, but it never uses an answer from another round. Wrong answers are saved too, and count.
 
 ## 14. Build order
 
