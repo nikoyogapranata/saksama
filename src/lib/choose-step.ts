@@ -13,7 +13,7 @@ import type { Check, CheckId } from "./checklist";
 import { MAX_QUESTIONS, questionText, type NextStep } from "./next-step";
 
 /** Saved choices are matched by this. It is separate from the version for reading images. */
-export const CHOICE_PROMPT_VERSION = "1";
+export const CHOICE_PROMPT_VERSION = "2";
 
 export const itemNames: Record<CheckId, string> = {
   R1: "Makanan diambil",
@@ -33,7 +33,7 @@ Pick exactly one of the given options. You cannot do anything else.
 
 Fields:
 - optionId: the id of the option, copied exactly.
-- reason: one short, plain sentence in Indonesian that tells the driver ("kamu") why this is the next step. Do not use item codes. Never say or suggest that the appeal will succeed or that the account will be restored.`;
+- reason: one short, plain sentence in Indonesian that tells the driver ("kamu") why this is the next step. Do not use item codes. For food left with security, write "dititipkan", and for the place, "tempat penitipan". Never write "ditarik" or "penarikan". Never say or suggest that the appeal will succeed or that the account will be restored.`;
 
 const choiceSchema = z.object({ optionId: z.string(), reason: z.string().min(5).max(240) });
 export type Choice = z.infer<typeof choiceSchema>;

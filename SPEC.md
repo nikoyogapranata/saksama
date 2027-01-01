@@ -46,7 +46,7 @@ Budi, a fictional driver for the fictional platform **OjekNusa**, is accused of 
 - Next.js (App Router), TypeScript strict, Tailwind CSS
 - Supabase: Postgres and private file storage
 - Vercel AI SDK with Gemini, free tier only. No paid services
-- Main model `gemini-3.6-flash` (`AI_MODEL`), fallback `gemini-3.8-flash` (`AI_FALLBACK_MODEL`). Names come from the environment, never hard-coded
+- Main model `gemini-3.5-flash-lite` (`AI_MODEL`), fallback `gemini-3.1-flash-lite` (`AI_FALLBACK_MODEL`). Names come from the environment, never hard-coded
 - Zod for every AI output and every API input
 - Vitest for logic, Playwright for the main story
 - Deploy on Vercel
@@ -107,7 +107,7 @@ Any state before terkirim -> dibatalkan
 | Compare | Code | Check times, order number, place, and required evidence |
 | Choose next step | AI, limited by code | Ask for evidence, ask for an explanation, or continue |
 | Rate | Code | Apply the checklist in section 7 |
-| Write draft | AI | Return claims with evidence IDs |
+| Write draft | AI | Return claims with source codes |
 | Check draft | Code | Reject any claim without valid evidence |
 | Approve and send | Driver, then code | Section 8 |
 
@@ -125,7 +125,7 @@ Any state before terkirim -> dibatalkan
 
 Code lists the allowed next steps and AI picks one. The question's wording comes from code. With only one allowed step, AI is not called. If the AI fails or a limit is reached, use a saved real choice for exactly the same situation ("Hasil tersimpan"). Without one, use the safest allowed step, labelled "Dipilih oleh aturan aplikasi". Never show a rule's choice as an AI decision.
 
-The AI writes the opening, the claims and the request. Code writes the gaps from the checklist. Code rejects a claim without a valid source, one with a time, number, order number or name that its source does not show, and any promise. After one rejection the AI tries once more. Then a saved draft is used, only if it passes the same checks on the current case.
+The AI writes the opening, the claims and the request. Code writes the gaps from the checklist. Code rejects a claim without a valid source, one with a time, number, order number or name that its source does not show, and any promise. An appeal must cover every checklist item that is met. After one rejection the AI tries once more, and is told every problem and the valid codes. Then a saved draft is used, only if it passes the same checks on the current case.
 
 There is **no** send tool. The agent cannot send, whatever a prompt says.
 
@@ -148,8 +148,7 @@ const Draft = z.object({
   opening: z.string(),
   claims: z.array(z.object({
     text: z.string(),
-    evidenceIds: z.array(z.string()),
-    statementIds: z.array(z.string()),
+    sources: z.array(z.string()), // codes: B1 = evidence, P1 = the driver's statement
   })),
   gaps: z.array(z.string()),
   request: z.string(),
@@ -196,6 +195,7 @@ Apply in this order:
 Details:
 
 - The destination on the order or location screen never counts for R5. A building's name alone is not enough either.
+- Chat spelling counts for R5 and R6 ("sy titipin", "sekuriti", "pos jaga", "resepsionis"). A refusal such as "tidak saya titipkan" does not.
 - **Lemah** needs a high-confidence admission that the driver wrote himself in a chat, or his own confirmation. An accusation from the customer is never an admission. If the author or meaning is unclear, the item is unverified and the driver is asked. A denial leaves the case at Belum jelas.
 - The time on a photo is shown as "Foto menunjukkan jam 12.36", not as a proven fact.
 
@@ -256,14 +256,14 @@ Each tap on "Majukan waktu simulasi" moves one step: sent, being reviewed, answe
 
 - Uploads: JPG, PNG or WebP, 4 MB each, 10 per case. The storage bucket has the same limit. Vercel refuses requests above about 4.5 MB. Check the real file type, not only its name.
 - Pass evidence to the model clearly marked as untrusted content.
-- Each session gets 8 AI calls. At most 2 of them may be for "Baca ulang dengan AI".
-- `DAILY_AI_CALL_LIMIT` is the limit per day for each model: 18. Retries and fallback calls count in both limits.
+- Each session gets 20 AI calls. At most 5 of them may be for "Baca ulang dengan AI".
+- `DAILY_AI_CALL_LIMIT` is the limit per day for each model: 450. Retries and fallback calls count in both limits.
 - The day starts at midnight Pacific time (`America/Los_Angeles`), when Google resets its quota.
 - Do not log evidence contents or keys.
 
 ### Saved and live AI results
 
-The free tier allows few requests per day for each model (20 for `gemini-3.6-flash`, seen on 1 January 2027).
+The free tier allows few requests per day for each model (only 20 for `gemini-3.6-flash`, seen on 1 January 2027, so the app uses the lite models).
 
 | What | Source | Label |
 |---|---|---|

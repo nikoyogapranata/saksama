@@ -77,6 +77,6 @@ describe("choosing the next step", () => {
 
   // If this fails, the prompt changed: raise CHOICE_PROMPT_VERSION and copy both values here.
   it("has a new version whenever the prompt changes", () => {
-    expect([CHOICE_PROMPT_VERSION, choicePromptFingerprint()]).toEqual(["1", "d043fd368a179b8759ff8f2e7ea8c7ec74d45da495d5eb4d62047c939470b497"]);
+    expect([CHOICE_PROMPT_VERSION, choicePromptFingerprint()]).toEqual(["2", "238ac97b717d115859f19fc6b7357595669f610316f4acc4c421f1549c2fa0cf"]);
   });
 });

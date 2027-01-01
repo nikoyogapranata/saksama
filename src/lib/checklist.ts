@@ -1,4 +1,5 @@
 import type { Fact, Rating } from "./schemas";
+import { mentionsDesk, saysFoodWasLeft } from "./words";
 
 // SPEC section 7. Plain code decides what the evidence proves, never AI.
 // The reasons below never quote evidence, so they are safe to show to the AI.
@@ -41,12 +42,13 @@ const isBefore = (fact: CheckedFact, other: CheckedFact | undefined) => {
   return a !== null && b !== null && a < b;
 };
 
-const SECURITY = /\b(satpam|sekuriti|security|keamanan)\b/;
 const mentionsSecurity = (fact: CheckedFact) =>
-  SECURITY.test(words(`${fact.statement} ${fact.sourceText ?? ""} ${fact.place ?? ""}`));
-/** "titip", "dititipkan", "menitipkan", or the security desk. */
+  [fact.statement, fact.sourceText, fact.place].some((text) => text !== null && mentionsDesk(text));
+/** The driver's own words decide. The AI's summary counts only when they say nothing about it. */
 const saysWhereFoodIs = (fact: CheckedFact) =>
-  /titip/.test(words(`${fact.statement} ${fact.sourceText ?? ""}`)) || mentionsSecurity(fact);
+  saysFoodWasLeft(fact.sourceText ?? "") ??
+  saysFoodWasLeft(fact.statement) ??
+  mentionsDesk(fact.place ?? "");
 
 /**
  * The destination's name, as written on the order screen. It tells us which

@@ -31,9 +31,9 @@ Next.js, TypeScript, Tailwind CSS, Supabase (Postgres dan penyimpanan berkas), V
 | `SUPABASE_URL` | Alamat proyek Supabase |
 | `SUPABASE_SECRET_KEY` | Kunci rahasia Supabase (`sb_secret_...`) |
 | `GOOGLE_GENERATIVE_AI_API_KEY` | Kunci API Gemini |
-| `AI_MODEL` | Nama model, contoh `gemini-3.6-flash` |
-| `AI_FALLBACK_MODEL` | Model cadangan, contoh `gemini-3.8-flash` |
-| `DAILY_AI_CALL_LIMIT` | Batas panggilan AI per hari untuk setiap model, contoh `18` |
+| `AI_MODEL` | Nama model, contoh `gemini-3.5-flash-lite` |
+| `AI_FALLBACK_MODEL` | Model cadangan, contoh `gemini-3.1-flash-lite` |
+| `DAILY_AI_CALL_LIMIT` | Batas panggilan AI per hari untuk setiap model, contoh `450` |
 | `AI_MODE` | Wajib `live` di Vercel dan untuk `npm run start`. Kosongkan saat pengembangan |
 | `CRON_SECRET` | Teks acak untuk melindungi tugas pembersihan harian |
 

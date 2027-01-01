@@ -17,6 +17,7 @@ import {
   draftWriter,
   savedDraftsSchema,
   usableSavedDraft,
+  type AiDraft,
   type SavedDraft,
 } from "@/lib/draft";
 import { gapsFrom } from "@/lib/letter";
@@ -165,8 +166,10 @@ export async function captureChoice(input: {
   if (value.optionId !== input.expected) {
     return [`next step: ${value.optionId}, expected ${input.expected}`];
   }
-  saved.push({ ...value, ...key, model: model.name, madeAt: new Date().toISOString() });
-  writeFileSync(savePath, `${JSON.stringify(saved, null, 2)}\n`);
+  // A choice made with an older prompt is never used again, so it is replaced.
+  const current = saved.filter((c) => c.promptVersion === CHOICE_PROMPT_VERSION);
+  current.push({ ...value, ...key, model: model.name, madeAt: new Date().toISOString() });
+  writeFileSync(savePath, `${JSON.stringify(current, null, 2)}\n`);
   return [];
 }
 
@@ -209,7 +212,7 @@ export async function captureDraft(input: {
   const draftFor = draftInput(
     {
       rating,
-      checks: [],
+      checks: checks.map(({ item, result, evidenceIds }) => ({ item, result, evidence_ids: evidenceIds })),
       statements: [],
       evidence: images.map(({ file, facts, ...image }) => ({
         ...image,
@@ -228,7 +231,7 @@ export async function captureDraft(input: {
     },
     sample.orderCode,
     gapsFrom(checks),
-    checks.some((c) => c.item === "R5" && c.result === "met") ? null : destinationOf(facts),
+    destinationOf(facts),
   );
 
   const saved = existsSync(savePath)
@@ -242,22 +245,33 @@ export async function captureDraft(input: {
 
   await input.pause();
   try {
-    const { value } = await callModels([model], noQuota, draftWriter(draftFor));
+    const codes = draftFor.sources.map(({ code, label }) => `${code} ${label}`).join(", ");
+    const report = (draft: AiDraft, problems: string[]) =>
+      log(
+        [
+          "REJECTED draft",
+          ...draft.claims.map((c, i) => `  claim ${i + 1}: ${c.text}\n    sources given: ${JSON.stringify(c.sources)}`),
+          `  valid sources: ${codes}`,
+          ...problems.map((p) => `  problem: ${p}`),
+        ].join("\n"),
+      );
+    const { value } = await callModels([model], noQuota, draftWriter(draftFor, report));
     log(`draft: ${JSON.stringify(value, null, 1)}`);
-    const shaOf = (id: string) => draftFor.sources.find((s) => s.id === id)!.sha256!;
+    const shaOf = (code: string) => draftFor.sources.find((s) => s.code === code)!.sha256!;
     const entry: SavedDraft = {
       scenario: sample.scenario,
       promptVersion: DRAFT_PROMPT_VERSION,
       model: model.name,
       writtenAt: new Date().toISOString(),
       opening: value.opening,
-      claims: value.claims.map(({ text, evidenceIds }) => ({
+      claims: value.claims.map(({ text, sources }) => ({
         text,
-        evidence: evidenceIds.map(shaOf),
+        evidence: sources.map(shaOf),
       })),
       request: value.request,
     };
-    writeFileSync(savePath, `${JSON.stringify([...saved, entry], null, 2)}\n`);
+    const current = saved.filter((d) => d.promptVersion === DRAFT_PROMPT_VERSION);
+    writeFileSync(savePath, `${JSON.stringify([...current, entry], null, 2)}\n`);
     return [];
   } catch (error) {
     if (error instanceof DraftRejectedError) return error.problems.map((p) => `draft: ${p}`);

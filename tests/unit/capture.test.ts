@@ -81,9 +81,12 @@ describe("npm run capture", () => {
       });
     expect(await choose(fakeModel({ optionId: "continue", reason: "Lanjut saja." }))).toHaveLength(1);
     const real = { optionId: "ask:R5", reason: "Nama gedung belum terlihat." };
+    const old = { ...real, situation: "s", promptVersion: "old", model: "m", madeAt: "2027-01-01T00:00:00Z" };
+    writeFileSync(join(folder, "choices.json"), JSON.stringify([old]));
     expect(await choose(fakeModel(real))).toEqual([]);
     expect(await choose(fakeModel())).toEqual([]); // no second call
     const choices = savedChoicesSchema.parse(JSON.parse(readFileSync(join(folder, "choices.json"), "utf8")));
+    expect(choices).toHaveLength(1); // the old one is replaced
     expect(choices).toMatchObject([{ ...real, model: "test-model", promptVersion: CHOICE_PROMPT_VERSION }]);
   });
 
@@ -93,13 +96,18 @@ describe("npm run capture", () => {
       captureDraft({
         model: { name: "test-model", model }, sample: sampleCase("budi"),
         readingsPath: join(folder, "saved.json"), savePath: join(folder, "drafts.json"),
-        pause: async () => {}, log: () => {},
+        pause: async () => {}, log: (line) => lines.push(line),
       });
+    const lines: string[] = [];
     const wrong = {
       opening: "Saya mengajukan banding.", request: "Mohon ditinjau kembali.",
-      claims: [{ text: "Saya tiba jam 09.00.", evidenceIds: ["E1"], statementIds: [] }],
+      claims: [{ text: "Saya tiba jam 09.00.", sources: ["Riwayat pesanan"] }],
     };
-    expect(await write(fakeModel(wrong, wrong))).toEqual([expect.stringContaining("09.00")]);
+    expect(await write(fakeModel(wrong, wrong))).toContain(
+      'draft: Claim 1: "Riwayat pesanan" is not a valid source code.',
+    );
+    expect(lines[0]).toContain('claim 1: Saya tiba jam 09.00.\n    sources given: ["Riwayat pesanan"]');
+    expect(lines[0]).toContain("valid sources: B1 Riwayat pesanan, B2 Riwayat lokasi");
     expect(await write(mockModel())).toEqual([]);
     expect(await write(fakeModel())).toEqual([]); // no second call
     const drafts = savedDraftsSchema.parse(JSON.parse(readFileSync(join(folder, "drafts.json"), "utf8")));

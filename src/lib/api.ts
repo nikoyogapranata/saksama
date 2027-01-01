@@ -5,6 +5,7 @@ import { appealView } from "./appeal-view";
 import type { CheckOutcome } from "./check-case";
 import type { WriteOutcome } from "./write-draft";
 import type { ReadResult } from "./read-case";
+import { SESSION_REREAD_LIMIT } from "./limits";
 import { currentSession } from "./session";
 import { getAppeal, getCase } from "./store";
 
@@ -23,7 +24,7 @@ const problems = {
   invalid_image: [400, "Berkas ini tidak bisa dipakai. Pakai gambar JPG, PNG, atau WebP."],
   too_large: [413, "Gambar ini terlalu besar. Ukuran paling besar 4 MB."],
   session_limit: [429, "Batas pemakaian AI untuk sesi ini sudah habis."],
-  reread_limit: [429, "Baca ulang hanya bisa dua kali. Hasil sebelumnya tetap dipakai."],
+  reread_limit: [429, `Baca ulang hanya bisa ${SESSION_REREAD_LIMIT} kali. Hasil sebelumnya tetap dipakai.`],
   ai_unavailable: [503, "AI sedang tidak bisa dipakai. Coba lagi nanti."],
   not_approved: [403, "Kamu belum menyetujui isi surat ini."],
   changed: [409, "Isi surat sudah berubah. Baca lagi sebelum menyetujui."],

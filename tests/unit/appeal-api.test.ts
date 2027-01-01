@@ -77,7 +77,7 @@ beforeAll(async () => {
   vi.stubEnv("GOOGLE_GENERATIVE_AI_API_KEY", "unused");
   vi.stubEnv("AI_MODEL", "main");
   vi.stubEnv("AI_FALLBACK_MODEL", "spare");
-  vi.stubEnv("DAILY_AI_CALL_LIMIT", "18");
+  vi.stubEnv("DAILY_AI_CALL_LIMIT", "450");
 });
 beforeEach(async () => {
   await pg.exec("delete from sessions; delete from ai_usage");
@@ -164,15 +164,17 @@ describe("writing", () => {
   });
 
   it("uses a saved draft, and says so, when both models fail on the complete case", async () => {
-    const order = budi.evidence[0];
     fake.drafts.push({
       scenario: "budi", promptVersion: DRAFT_PROMPT_VERSION, model: "older", writtenAt: "2027-01-01T00:00:00Z",
       opening: "Saya mengajukan banding.", request: "Mohon ditinjau kembali.",
-      claims: [{ text: "Saya mengambil makanan jam 12.04.", evidence: [sampleHash("budi", order.file)] }],
+      claims: [
+        "Saya mengambil makanan jam 12.04.", "Saya sampai di tujuan jam 12.21.", "Saya menelepon 5 kali.",
+        "Makanan ada di meja satpam.", "Saya memberi tahu pelanggan.", "Foto menunjukkan Graha Lintang Sembada.",
+      ].map((text, i) => ({ text, evidence: [sampleHash("budi", budi.evidence[i].file)] })),
     });
     try {
       const id = await checkedCase();
-      await pg.exec("update sessions set ai_calls = 8");
+      await pg.exec("update sessions set ai_calls = 20");
       fake.mock = false;
       fake.models = [{ name: "main", model: fakeModel() }, { name: "spare", model: fakeModel() }];
       expect((await call(write, id)).status).toBe(200);

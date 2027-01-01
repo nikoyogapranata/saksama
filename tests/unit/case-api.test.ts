@@ -9,6 +9,7 @@ import { GET as getCase } from "@/app/api/cases/[id]/route";
 import { POST as addEvidence } from "@/app/api/cases/[id]/evidence/route";
 import { POST as readImage } from "@/app/api/cases/[id]/read/route";
 import type { NamedModel } from "@/lib/call-models";
+import { CHOICE_PROMPT_VERSION } from "@/lib/choose-step";
 import { deleteCaseFiles } from "@/lib/files";
 import { MAX_IMAGE_BYTES } from "@/lib/image";
 import { mockModel } from "@/lib/mock-model";
@@ -100,7 +101,7 @@ beforeAll(async () => {
   vi.stubEnv("GOOGLE_GENERATIVE_AI_API_KEY", "unused");
   vi.stubEnv("AI_MODEL", "main");
   vi.stubEnv("AI_FALLBACK_MODEL", "spare");
-  vi.stubEnv("DAILY_AI_CALL_LIMIT", "18");
+  vi.stubEnv("DAILY_AI_CALL_LIMIT", "450");
 });
 
 beforeEach(async () => {
@@ -254,17 +255,18 @@ describe("reading an image", () => {
     expect(await usage()).toEqual([{ model: "main", call_count: 1 }]);
   });
 
-  it("rereads live at most twice, and then keeps the last reading", async () => {
+  it("rereads live at most five times, and then keeps the last reading", async () => {
     fake.saved = [savedFor(ORDER)];
-    useModels([fact("Satu."), fact("Dua.")], []);
+    useModels(["Satu.", "Dua.", "Tiga.", "Empat.", "Lima."].map(fact), []);
     const found = await start();
     const order = found.evidence[1].id;
     await read(found.id, order);
-    expect((await read(found.id, order, true)).status).toBe(200);
-    expect((await read(found.id, order, true)).status).toBe(200);
-    expect((await read(found.id, order, true)).status).toBe(429);
+    for (let i = 0; i < 5; i++) expect((await read(found.id, order, true)).status).toBe(200);
+    const refused = await read(found.id, order, true);
+    expect(refused.status).toBe(429);
+    expect((await refused.json()).message).toContain("5 kali");
     const after = await (await getCase(new Request("http://test"), ctx(found.id))).json();
-    expect(after.evidence[1]).toMatchObject({ readBy: "Dibaca AI (main)", facts: [{ text: "Dua." }] });
+    expect(after.evidence[1]).toMatchObject({ readBy: "Dibaca AI (main)", facts: [{ text: "Lima." }] });
     expect(after.steps.at(-1).failed).toBe(true);
   });
 
@@ -287,7 +289,7 @@ describe("reading an image", () => {
     expect(calls()).toEqual([1, 1]);
     // Google said "main" is used up, so its count jumps to the limit.
     expect(await usage()).toEqual([
-      { model: "main", call_count: 18 }, { model: "spare", call_count: 1 },
+      { model: "main", call_count: 450 }, { model: "spare", call_count: 1 },
     ]);
   });
 
@@ -422,7 +424,7 @@ describe("checking the case", () => {
     const id = await readCase();
     fake.mock = false;
     const calls = useModels([], []);
-    await pg.exec("update sessions set ai_calls = 8");
+    await pg.exec("update sessions set ai_calls = 20");
     const view = await checked(id);
     expect(calls()).toEqual([0, 0]);
     expect(view.question.item).toBe("R5");
@@ -430,8 +432,9 @@ describe("checking the case", () => {
   });
 
   it("uses the captured choice, labelled as saved, when the AI cannot choose", async () => {
-    const real = await vi.importActual<{ default: unknown[] }>("@/data/saved-choices.json");
-    fake.choices.push(...real.default);
+    const real = await vi.importActual<{ default: object[] }>("@/data/saved-choices.json");
+    // After a prompt change the file is old until the next capture.
+    fake.choices.push(...real.default.map((c) => ({ ...c, promptVersion: CHOICE_PROMPT_VERSION })));
     try {
       const id = await readCase();
       fake.mock = false;

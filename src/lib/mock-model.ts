@@ -27,17 +27,23 @@ function choiceFor(situation: string): Choice {
   return { optionId: options[0].id, reason: "[Tiruan] Hal ini paling penting untuk dilengkapi." };
 }
 
-type DraftSources = { sources: { id: string; facts: { statement: string }[] }[] };
+type DraftSources = {
+  sources: { code: string; facts: { statement: string }[] }[];
+  mustCover: { sources: string[]; mention: string | null }[];
+};
 
 /** One claim for each source, with that source's own words. */
-function draftFor({ sources }: DraftSources): AiDraft {
+function draftFor({ sources, mustCover }: DraftSources): AiDraft {
   return {
     opening: "[Tiruan] Saya menulis tentang sanksi untuk pesanan ini.",
-    claims: sources.slice(0, 8).map(({ id, facts }) => ({
-      text: facts[0].statement,
-      evidenceIds: id.startsWith("E") ? [id] : [],
-      statementIds: id.startsWith("S") ? [id] : [],
-    })),
+    claims: sources.slice(0, 8).map(({ code, facts }) => {
+      const { statement } = facts[0];
+      const missing = mustCover
+        .filter((entry) => entry.sources.includes(code) && entry.mention)
+        .map((entry) => entry.mention!)
+        .filter((words) => !statement.toLowerCase().includes(words.toLowerCase()));
+      return { text: [statement, ...missing].join(" "), sources: [code] };
+    }),
     request: "[Tiruan] Mohon keputusan ini ditinjau kembali.",
   };
 }

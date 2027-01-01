@@ -51,22 +51,7 @@ export const noticeSchema = z.object({
   sanctionedAt: z.iso.datetime({ offset: true }).nullable(),
 });
 
-/** The appeal draft. Code must still check that every claim has a source. */
-export const draftSchema = z.object({
-  opening: z.string().min(1),
-  claims: z.array(
-    z.object({
-      text: z.string().min(1),
-      evidenceIds: z.array(z.string()),
-      statementIds: z.array(z.string()),
-    }),
-  ),
-  gaps: z.array(z.string()),
-  request: z.string().min(1),
-});
-
 export type CaseState = (typeof caseStates)[number];
 export type Rating = (typeof ratings)[number];
 export type Fact = z.infer<typeof factSchema>;
 export type Notice = z.infer<typeof noticeSchema>;
-export type Draft = z.infer<typeof draftSchema>;
