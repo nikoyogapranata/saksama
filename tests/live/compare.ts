@@ -1,3 +1,4 @@
+import { buildingInPhoto } from "@/lib/checklist";
 import type { ExpectedFact, SampleCase } from "@/lib/sample-case";
 import type { Fact, Notice } from "@/lib/schemas";
 import { atWib } from "@/lib/wib";
@@ -68,6 +69,11 @@ export function compareFacts(
     if (JSON.stringify(facts).toLowerCase().includes(building)) {
       problems.push("names the building, but the image does not show it");
     }
+  }
+  if (evidence.provesPlace) {
+    const photo = facts.map((fact) => ({ ...fact, evidenceId: evidence.file, kind: evidence.kind }));
+    const [result] = buildingInPhoto(photo, sample.destination) ?? ["missing"];
+    if (result !== "met") problems.push(`does not prove the place (R5 is ${result})`);
   }
   return problems;
 }

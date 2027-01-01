@@ -3,6 +3,7 @@ import { z } from "zod";
 import { caseResponse, guarded, problem, visitorCase } from "@/lib/api";
 import { caseFilePath, deleteCaseFiles, sha256, uploadCaseFile } from "@/lib/files";
 import { checkImage, InvalidImageError, MAX_IMAGE_BYTES, type ImageType } from "@/lib/image";
+import { laterSample } from "@/lib/samples";
 import { addEvidence, getCase } from "@/lib/store";
 
 const formSchema = z.object({
@@ -11,7 +12,10 @@ const formSchema = z.object({
   label: z.string().trim().min(1).max(80),
 });
 
-/** Stores one new image for this case. Reading it is a separate request. */
+/** "Pakai foto contoh": points to the shared photo, so nothing is uploaded. */
+const sampleSchema = z.strictObject({ sample: z.literal(true) });
+
+/** Adds one image to this case. Reading it is a separate request. */
 export async function POST(
   request: Request,
   { params }: RouteContext<"/api/cases/[id]/evidence">,
@@ -19,8 +23,17 @@ export async function POST(
   return guarded("POST /api/cases/[id]/evidence", async () => {
     const visitor = await visitorCase(params);
     // Check the owner before anything is uploaded.
-    if (!visitor || !(await getCase(visitor.sessionId, visitor.caseId))) return problem("not_found");
+    const found = visitor && (await getCase(visitor.sessionId, visitor.caseId));
+    if (!found) return problem("not_found");
     const { sessionId, caseId } = visitor;
+
+    if (request.headers.get("content-type")?.startsWith("application/json")) {
+      const body = sampleSchema.safeParse(await request.json().catch(() => null));
+      const sample = laterSample(found.scenario);
+      if (!body.success || !sample) return problem("bad_request");
+      const result = await addEvidence(sessionId, caseId, { ...sample, id: randomUUID() });
+      return result === "ok" ? caseResponse(sessionId, caseId, 201) : problem(result);
+    }
 
     const form = await request.formData().catch(() => null);
     const body = formSchema.safeParse(form && Object.fromEntries(form));

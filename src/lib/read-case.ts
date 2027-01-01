@@ -1,9 +1,9 @@
 import "server-only";
 import { appModels } from "./ai";
-import { AiLimitError, AiUnavailableError, callModels, noQuota, type Quota } from "./call-models";
-import { aiEnv, shouldMockAi } from "./env";
-import { downloadFile, isSharedSample } from "./files";
-import { SESSION_AI_CALL_LIMIT, SESSION_REREAD_LIMIT } from "./limits";
+import { AiLimitError, AiUnavailableError, callModels, noQuota } from "./call-models";
+import { shouldMockAi } from "./env";
+import { downloadFile } from "./files";
+import { quotaFor } from "./quota";
 import {
   datedFacts,
   datedNotice,
@@ -13,11 +13,10 @@ import {
   type SeenFacts,
   type SeenNotice,
 } from "./read-evidence";
+import { isStartingImage } from "./samples";
 import { findReading, savedReadings, type SavedReading } from "./saved-readings";
 import {
   failReading,
-  markModelUsedUp,
-  reserveAiCall,
   saveReading,
   startReading,
   type ReadSource,
@@ -48,22 +47,6 @@ export function sourceLabel(source: ReadSource | null): string | null {
     default:
       return null;
   }
-}
-
-function quotaFor(sessionId: string, reread: boolean): Quota {
-  const dailyLimit = aiEnv().DAILY_AI_CALL_LIMIT;
-  return {
-    reserve: (model) =>
-      reserveAiCall({
-        sessionId,
-        model,
-        reread,
-        sessionLimit: SESSION_AI_CALL_LIMIT,
-        rereadLimit: SESSION_REREAD_LIMIT,
-        dailyLimit,
-      }),
-    usedUp: async (model) => void (await markModelUsedUp(model, dailyLimit)),
-  };
 }
 
 async function readLive(
@@ -110,7 +93,7 @@ export async function readCaseImage(
     const fromSaved = (found: SavedReading, source: ReadSource): Reading => ({ ...found, source });
 
     let reading: Reading;
-    if (saved && !reread && isSharedSample(image.storage_path)) {
+    if (saved && !reread && isStartingImage(image.sha256)) {
       reading = fromSaved(saved, "saved");
     } else {
       try {
@@ -136,7 +119,7 @@ export async function readCaseImage(
     };
     const notice = reading.kind === "notice" ? datedNotice(reading.seen, dates) : null;
     const facts = reading.kind === "facts" ? datedFacts(reading.seen, dates.orderDate) : [];
-    const found = notice ? "surat sanksi terbaca." : `${facts.length} fakta ditemukan.`;
+    const found = notice ? "sudah terbaca." : `${facts.length} fakta ditemukan.`;
     const label = sourceLabel(reading.source);
     return await saveReading(sessionId, caseId, evidenceId, {
       source: reading.source,
@@ -145,7 +128,13 @@ export async function readCaseImage(
       readAt: reading.readAt,
       notice,
       facts,
-      step: step(label ? `${found} ${label} (${reading.model}).` : found),
+      step: step(
+        reading.source === "mock"
+          ? `${found} ${label}.`
+          : label
+            ? `${found} ${label} (${reading.model}).`
+            : found,
+      ),
     });
   } catch (error) {
     // Free the image, so the driver can try again.

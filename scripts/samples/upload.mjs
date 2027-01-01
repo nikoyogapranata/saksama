@@ -16,12 +16,12 @@ for (const scenario of readdirSync(evidence).sort()) {
   if (!existsSync(new URL("case.json", folder))) continue;
   const sample = JSON.parse(readFileSync(new URL("case.json", folder), "utf8"));
   images[scenario] = {};
-  for (const { file, addedLater } of [sample.notice, ...sample.evidence]) {
+  for (const { file } of [sample.notice, ...sample.evidence]) {
     const bytes = readFileSync(new URL(file, folder));
     const sha256 = createHash("sha256").update(bytes).digest("hex");
     images[scenario][file] = sha256;
     // The name is the hash, so a new image never replaces one an open case uses.
-    if (!addedLater) shared.set(`samples/${sha256}${extname(file)}`, { file, bytes });
+    shared.set(`samples/${sha256}${extname(file)}`, { file, bytes });
   }
 }
 writeFileSync(new URL("src/data/sample-images.json", root), `${JSON.stringify(images, null, 2)}\n`);

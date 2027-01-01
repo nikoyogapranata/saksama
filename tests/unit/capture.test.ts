@@ -1,11 +1,12 @@
-import { mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { mockModel } from "@/lib/mock-model";
 import { sampleCase } from "@/lib/samples";
 import { savedReadingsSchema } from "@/lib/saved-readings";
-import { captureReadings } from "../live/capture";
+import { CHOICE_PROMPT_VERSION, savedChoicesSchema } from "@/lib/choose-step";
+import { captureChoice, captureReadings } from "../live/capture";
 import { apiError, fakeModel } from "./fake-model";
 
 const evidence = new URL("../../evidence/budi/", import.meta.url);
@@ -55,5 +56,33 @@ describe("npm run capture", () => {
     const wrong = fakeModel({ ...notice, sanctionTime: "13.10" }, apiError(503), apiError(503));
     await expect(run(wrong)).rejects.toThrow();
     expect(() => saved()).toThrow(/ENOENT/);
+  });
+
+  it("does not save a photo 07 reading that is not enough for R5", async () => {
+    await run(mockModel());
+    const readings = saved().filter(({ file }) => !file.startsWith("07"));
+    writeFileSync(join(folder, "saved.json"), JSON.stringify(readings));
+    const nameOnly = { type: "place", statement: "Nama gedung terlihat.", time: null, orderCode: null,
+      place: "Graha Lintang Sembada", sourceText: "GRAHA LINTANG SEMBADA", confidence: "high" };
+    expect(await run(fakeModel({ facts: [nameOnly] }))).toEqual([
+      "07-foto-gedung.jpg: does not prove the place (R5 is unverified)",
+    ]);
+    expect(saved()).toHaveLength(6);
+  });
+
+  it("captures one real next step, once, and only the expected one", async () => {
+    await run(mockModel());
+    const choose = (model: ReturnType<typeof fakeModel>) =>
+      captureChoice({
+        model: { name: "test-model", model }, sample: sampleCase("budi"), expected: "ask:R5",
+        readingsPath: join(folder, "saved.json"), savePath: join(folder, "choices.json"),
+        pause: async () => {}, log: () => {},
+      });
+    expect(await choose(fakeModel({ optionId: "continue", reason: "Lanjut saja." }))).toHaveLength(1);
+    const real = { optionId: "ask:R5", reason: "Nama gedung belum terlihat." };
+    expect(await choose(fakeModel(real))).toEqual([]);
+    expect(await choose(fakeModel())).toEqual([]); // no second call
+    const choices = savedChoicesSchema.parse(JSON.parse(readFileSync(join(folder, "choices.json"), "utf8")));
+    expect(choices).toMatchObject([{ ...real, model: "test-model", promptVersion: CHOICE_PROMPT_VERSION }]);
   });
 });

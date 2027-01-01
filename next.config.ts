@@ -7,6 +7,7 @@ if (process.env.VERCEL && process.env.AI_MODE !== "live") {
 
 const nextConfig: NextConfig = {
   poweredByHeader: false,
+  devIndicators: process.env.E2E === "1" ? false : undefined,
   // The phone tests use their own folder, so they can run beside `npm run dev`.
   distDir: process.env.E2E === "1" ? ".next/e2e" : ".next",
   turbopack: {

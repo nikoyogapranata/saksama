@@ -2,6 +2,15 @@ import { createHash } from "node:crypto";
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import type { LanguageModel } from "ai";
 import { callModels, noQuota, type NamedModel } from "@/lib/call-models";
+import { checkEvidence } from "@/lib/checklist";
+import {
+  askForChoice,
+  CHOICE_PROMPT_VERSION,
+  describeSituation,
+  savedChoicesSchema,
+  situationHash,
+} from "@/lib/choose-step";
+import { allowedSteps } from "@/lib/next-step";
 import {
   datedFacts,
   datedNotice,
@@ -90,4 +99,63 @@ export async function captureReadings(input: {
     writeFileSync(savePath, `${JSON.stringify(saved, null, 2)}\n`);
   }
   return problems;
+}
+
+/**
+ * Saves one real next-step choice for the case as it starts, made from the saved
+ * readings. It must be the expected step. Returns what was wrong.
+ */
+export async function captureChoice(input: {
+  model: NamedModel;
+  sample: SampleCase;
+  expected: string;
+  readingsPath: string;
+  savePath: string;
+  pause: () => Promise<unknown>;
+  log: (line: string) => void;
+}): Promise<string[]> {
+  const { model, sample, log, savePath } = input;
+  const readings = savedReadingsSchema.parse(JSON.parse(readFileSync(input.readingsPath, "utf8")));
+  const { orderDate, sanctionDate } = sampleCaseDates(sample, new Date());
+  const readingOf = (file: string) => {
+    const found = readings.find((r) => r.file === file && r.promptVersion === PROMPT_VERSION);
+    if (!found) throw new Error(`No saved reading of ${file}`);
+    return found;
+  };
+
+  const first = readingOf(sample.notice.file);
+  if (first.kind !== "notice") throw new Error("The notice was saved as evidence");
+  const notice = datedNotice(first.seen, { orderDate, sanctionDate });
+  const facts = sample.evidence
+    .filter(({ addedLater }) => !addedLater)
+    .flatMap(({ file, kind }) => {
+      const reading = readingOf(file);
+      if (reading.kind !== "facts") throw new Error(`${file} was saved as a notice`);
+      return datedFacts(reading.seen, orderDate).map((fact) => ({ ...fact, evidenceId: file, kind }));
+    });
+  const checks = checkEvidence({ ...notice, facts, answers: [] });
+  const options = allowedSteps(checks, []);
+  const situation = describeSituation(checks, options, []);
+  const key = { situation: situationHash(situation), promptVersion: CHOICE_PROMPT_VERSION };
+
+  const saved = existsSync(savePath)
+    ? savedChoicesSchema.parse(JSON.parse(readFileSync(savePath, "utf8")))
+    : [];
+  const earlier = saved.find(
+    (c) => c.situation === key.situation && c.promptVersion === key.promptVersion,
+  );
+  if (earlier) {
+    log(`kept  next step: ${earlier.optionId}, chosen by ${earlier.model} at ${earlier.madeAt}`);
+    return [];
+  }
+
+  await input.pause();
+  const { value } = await callModels([model], noQuota, (m) => askForChoice(m, situation, options));
+  log(`next step: ${JSON.stringify(value)}`);
+  if (value.optionId !== input.expected) {
+    return [`next step: ${value.optionId}, expected ${input.expected}`];
+  }
+  saved.push({ ...value, ...key, model: model.name, madeAt: new Date().toISOString() });
+  writeFileSync(savePath, `${JSON.stringify(saved, null, 2)}\n`);
+  return [];
 }

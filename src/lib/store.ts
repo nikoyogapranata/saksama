@@ -1,7 +1,17 @@
 import "server-only";
 import { z } from "zod";
 import { db } from "./db";
-import { caseStates, factTypes, noticeSchema, type Fact, type Notice } from "./schemas";
+import { checkIds, checkResults, type Check } from "./checklist";
+import { questionKinds } from "./next-step";
+import {
+  caseStates,
+  factTypes,
+  noticeSchema,
+  ratings,
+  type Fact,
+  type Notice,
+  type Rating,
+} from "./schemas";
 import type { NewEvidence } from "./samples";
 import type { Reservation } from "./call-models";
 
@@ -19,6 +29,14 @@ const time = z.iso.datetime({ offset: true });
 export const readSources = ["live", "saved", "saved_after_failure", "mock"] as const;
 export type ReadSource = (typeof readSources)[number];
 
+const questionSchema = z.object({
+  item: z.enum(checkIds),
+  kind: z.enum(questionKinds),
+  /** How many images were read when it was asked. */
+  evidence_count: z.number(),
+});
+export const answerChoices = ["none", "text", "yes", "no"] as const;
+
 const caseSchema = z.object({
   id: z.uuid(),
   scenario: z.string(),
@@ -28,11 +46,35 @@ const caseSchema = z.object({
   sanctioned_at: time,
   deadline_at: time,
   version: z.number(),
+  rule_code: z.string().nullable(),
+  rating: z.enum(ratings).nullable(),
+  /** False when something changed since the last check. */
+  checked: z.boolean(),
+  asked_items: z.array(z.string()),
+  open_question: questionSchema.nullable(),
+  checks: z.array(
+    z.object({
+      item: z.enum(checkIds),
+      result: z.enum(checkResults),
+      reason: z.string(),
+      evidence_ids: z.array(z.uuid()),
+    }),
+  ),
+  statements: z.array(
+    z.object({
+      id: z.uuid(),
+      item: z.string(),
+      question: z.string(),
+      choice: z.enum(answerChoices),
+      answer: z.string(),
+    }),
+  ),
   evidence: z.array(
     z.object({
       id: z.uuid(),
       kind: z.string(),
       label: z.string(),
+      sha256: z.string(),
       read_status: z.enum(["unread", "read", "failed"]),
       read_source: z.enum(readSources).nullable(),
       read_model: z.string().nullable(),
@@ -60,11 +102,18 @@ const caseSchema = z.object({
       status: z.enum(["running", "done", "waiting", "failed"]),
       duration_ms: z.number().nullable(),
       created_at: time,
+      decided_by: z.enum(["ai", "saved", "rule", "mock"]).nullable(),
+      decided_model: z.string().nullable(),
     }),
   ),
 });
 export type StoredCase = z.infer<typeof caseSchema>;
 export type Step = { tool: string; summary: string; reason: string; duration_ms: number };
+export type CheckStep = Step & {
+  status: "done" | "waiting";
+  decided_by?: "ai" | "saved" | "rule" | "mock";
+  decided_model?: string | null;
+};
 
 export const createSession = (tokenHash: string) =>
   rpc("create_session", { p_token_hash: tokenHash }, z.uuid());
@@ -115,7 +164,7 @@ export const addEvidence = (
       p_storage_path: evidence.storage_path,
       p_sha256: evidence.sha256,
     },
-    z.enum(["ok", "not_found", "closed", "too_many"]),
+    z.enum(["ok", "not_found", "closed", "too_many", "duplicate"]),
   );
 
 export const startReading = (
@@ -190,6 +239,82 @@ export const failReading = (sessionId: string, caseId: string, evidenceId: strin
     "fail_reading",
     { p_session_id: sessionId, p_case_id: caseId, p_evidence_id: evidenceId, p_step: step },
     z.enum(["ok", "not_found"]),
+  );
+
+/** The storage path, or null when the image does not belong to this session. */
+export const getEvidenceFile = (sessionId: string, caseId: string, evidenceId: string) =>
+  rpc(
+    "get_evidence_file",
+    { p_session_id: sessionId, p_case_id: caseId, p_evidence_id: evidenceId },
+    z.string().nullable(),
+  );
+
+export const startCheck = (sessionId: string, caseId: string) =>
+  rpc(
+    "start_check",
+    { p_session_id: sessionId, p_case_id: caseId },
+    z.discriminatedUnion("result", [
+      z.object({ result: z.enum(["not_found", "closed", "not_ready", "already_checked", "busy"]) }),
+      z.object({ result: z.literal("ok"), version: z.number() }),
+    ]),
+  );
+
+export const cancelCheck = (sessionId: string, caseId: string) =>
+  rpc("cancel_check", { p_session_id: sessionId, p_case_id: caseId }, z.unknown());
+
+export const saveCheck = (
+  sessionId: string,
+  caseId: string,
+  input: {
+    version: number;
+    ruleCode: string;
+    rating: Rating;
+    checks: Check[];
+    question: z.infer<typeof questionSchema> | null;
+    steps: CheckStep[];
+  },
+) =>
+  rpc(
+    "save_check",
+    {
+      p_session_id: sessionId,
+      p_case_id: caseId,
+      p_version: input.version,
+      p_rule_code: input.ruleCode,
+      p_rating: input.rating,
+      p_checks: input.checks.map(({ evidenceIds, ...check }) => ({
+        ...check,
+        evidence_ids: evidenceIds,
+      })),
+      p_question: input.question,
+      p_steps: input.steps,
+    },
+    z.enum(["ok", "not_found", "closed", "stale"]),
+  );
+
+export const answerQuestion = (
+  sessionId: string,
+  caseId: string,
+  input: {
+    item: string;
+    question: string;
+    choice: (typeof answerChoices)[number];
+    answer: string;
+    step: Step;
+  },
+) =>
+  rpc(
+    "answer_question",
+    {
+      p_session_id: sessionId,
+      p_case_id: caseId,
+      p_item: input.item,
+      p_question: input.question,
+      p_choice: input.choice,
+      p_answer: input.answer,
+      p_step: input.step,
+    },
+    z.enum(["ok", "not_found", "closed", "no_question"]),
   );
 
 export const reserveAiCall = (input: {

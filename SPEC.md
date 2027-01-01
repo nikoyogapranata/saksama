@@ -119,6 +119,8 @@ Any state before terkirim -> dibatalkan
 | `write_draft` | case ID | Draft with linked claims |
 | `request_approval` | draft ID | Pauses the case |
 
+Code lists the allowed next steps and AI picks one. The question's wording comes from code. With only one allowed step, AI is not called. If the AI fails or a limit is reached, use a saved real choice for exactly the same situation ("Hasil tersimpan"). Without one, use the safest allowed step, labelled "Dipilih oleh aturan aplikasi". Never show a rule's choice as an AI decision.
+
 There is **no** send tool. The agent cannot send, whatever a prompt says.
 
 Limits: at most 12 steps per run and 3 questions per case. Do not ask for the same item twice. If a question is answered with "Saya tidak punya", continue and state the gap honestly.
@@ -176,7 +178,7 @@ Checklist for "makanan tidak diterima":
 | R2 | Proof of arrival near the destination |
 | R3 | Proof of trying to contact the customer |
 | R4 | Proof of handover |
-| R5 | Proof that the handover place is the right building |
+| R5 | Proof that the handover place is the right building: the building's name and the security desk in the same photo |
 | R6 | Proof that the customer was told |
 
 Apply in this order:
@@ -184,6 +186,12 @@ Apply in this order:
 1. **Lemah:** the evidence or the driver's own statement confirms the violation.
 2. **Belum jelas:** any required item is missing, unverified, or in conflict.
 3. **Kuat:** all items are met and nothing conflicts.
+
+Details:
+
+- The destination on the order or location screen never counts for R5. A building's name alone is not enough either.
+- **Lemah** needs a high-confidence admission that the driver wrote himself in a chat, or his own confirmation. An accusation from the customer is never an admission. If the author or meaning is unclear, the item is unverified and the driver is asked. A denial leaves the case at Belum jelas.
+- The time on a photo is shown as "Foto menunjukkan jam 12.36", not as a proven fact.
 
 "Kuat" means the evidence is complete. It does not mean the appeal will be accepted. Say this on the screen.
 
@@ -218,22 +226,22 @@ OjekNusa's reply comes from fixed rules, not AI, and the screen says so.
 | Table | Main columns |
 |---|---|
 | `sessions` | id, token_hash, created_at, expires_at, ai_calls, ai_rereads |
-| `cases` | id, session_id, scenario, state, notice (jsonb), order_date, sanctioned_at, rule_code, deadline_at, rating, version |
+| `cases` | id, session_id, scenario, state, notice (jsonb), order_date, sanctioned_at, rule_code, deadline_at, rating, version, checked_version, asked_items, open_question |
 | `evidence` | id, case_id, position, kind, storage_path, sha256, label, added_at, read_status, read_source, read_model, prompt_version, read_at |
 | `facts` | id, evidence_id, type, statement, occurred_at, order_code, place, source_text, confidence |
-| `statements` | id, case_id, question, answer, created_at |
+| `statements` | id, case_id, item_id, question, choice, answer, created_at |
 | `checks` | id, case_id, item_id, result, reason, evidence_ids |
 | `drafts` | id, case_id, version, content (jsonb), hash, created_by |
 | `approvals` | id, case_id, draft_id, draft_hash, approved_at, revoked_at |
 | `submissions` | id, case_id (unique), draft_id, sent_at, reply (jsonb), replied_at |
-| `agent_steps` | id, case_id, step_no, tool, summary, reason, status, duration_ms, created_at |
+| `agent_steps` | id, case_id, step_no, tool, summary, reason, status, duration_ms, decided_by, decided_model, created_at |
 | `ai_usage` | day, model, call_count |
 
 - Each visitor gets a private session through a random token in an httpOnly, secure, sameSite cookie. Store only its hash.
 - Enable row level security on every table with no public policies. The browser never talks to the database directly.
 - Every query checks the session. Return 404 for another visitor's case.
 - Sessions and files are deleted after 24 hours by a scheduled job protected by `CRON_SECRET`.
-- The built-in images are uploaded once to `samples/` in private storage (`npm run samples`). Every case points to them. Only newly added evidence is stored per case, in `cases/<case id>/`.
+- The built-in images are uploaded once to `samples/` in private storage (`npm run samples`). Every case points to them. "Pakai foto contoh" (photo 07) also points there, but it is read live. Only uploaded evidence is stored per case, in `cases/<case id>/`.
 - Cleanup deletes only from `cases/`. It must never delete `samples/`.
 
 ## 11. Safety and cost
@@ -258,7 +266,7 @@ The free tier allows few requests per day for each model (20 for `gemini-3.6-fla
 
 - A saved reading is used only when the image hash and the prompt version match. Otherwise the image is read live. The model does not have to match, but the screen shows which model made the reading.
 - Change the prompt version only when the prompt or the output format changes.
-- `npm run capture` makes the saved readings of images 01 to 07 with the fallback model. It saves only answers that match `case.json`. The one for photo 07 is used only as "Hasil tersimpan", when both models fail.
+- `npm run capture` makes the saved readings of images 01 to 07 with the fallback model. It saves only answers that match `case.json`. The one for photo 07 is used only as "Hasil tersimpan", when both models fail. It also saves one real next-step choice for Budi.
 - "Baca ulang dengan AI" makes a live call.
 - If the main model fails, retry once, then use the fallback model. On a 429 for the daily limit, do not retry: go straight to the fallback.
 - If both models fail on a file that is not part of a sample case, show an error with a retry button.

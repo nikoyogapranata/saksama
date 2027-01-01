@@ -4,24 +4,33 @@ import { fileURLToPath } from "node:url";
 import { expect, it } from "vitest";
 import { fallbackModel } from "@/lib/ai";
 import { sampleCaseSchema } from "@/lib/sample-case";
-import { captureReadings } from "./capture";
+import { captureChoice, captureReadings } from "./capture";
 
-// npm run capture: makes the saved readings of Budi's images with the fallback model.
+// npm run capture: makes Budi's saved results with the fallback model.
 if (existsSync(".env.local")) process.loadEnvFile(".env.local");
 
 const folder = new URL("../../evidence/budi/", import.meta.url);
 const readImage = (file: string) => readFileSync(new URL(file, folder));
 
-it("captures the sample images", async () => {
+const data = (file: string) => fileURLToPath(new URL(`../../src/data/${file}`, import.meta.url));
+
+it("captures the sample images and the first next step", async () => {
   const model = fallbackModel();
   console.log(`model: ${model.name}`);
-  const problems = await captureReadings({
+  const shared = {
     model,
     sample: sampleCaseSchema.parse(JSON.parse(readImage("case.json").toString("utf8"))),
-    readImage,
-    savePath: fileURLToPath(new URL("../../src/data/saved-readings.json", import.meta.url)),
     pause: () => sleep(Number(process.env.LIVE_PAUSE_MS ?? 7_000)),
     log: console.log,
-  });
-  expect(problems).toEqual([]);
+  };
+  const readingsPath = data("saved-readings.json");
+  expect(await captureReadings({ ...shared, readImage, savePath: readingsPath })).toEqual([]);
+  expect(
+    await captureChoice({
+      ...shared,
+      readingsPath,
+      savePath: data("saved-choices.json"),
+      expected: "ask:R5",
+    }),
+  ).toEqual([]);
 });

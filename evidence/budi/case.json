@@ -58,7 +58,8 @@
       "label": "Foto nama gedung",
       "addedLater": true,
       "expect": [{ "type": "place", "time": null, "place": "Graha Lintang Sembada" }],
-      "alsoAllowed": ["handover"]
+      "alsoAllowed": ["handover"],
+      "provesPlace": true
     }
   ]
 }

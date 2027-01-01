@@ -40,6 +40,8 @@ export const sampleCaseSchema = z.object({
       expect: z.array(expectedFactSchema).min(1),
       /** Fact types that are also correct for this image, but not required. */
       alsoAllowed: z.array(z.enum(factTypes)).default([]),
+      /** The photo must be enough for R5: the building and the security desk together. */
+      provesPlace: z.boolean().default(false),
     }),
   ),
 });

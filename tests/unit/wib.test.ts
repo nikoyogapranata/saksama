@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { appealDeadline } from "@/lib/deadline";
 import { sampleCaseDates } from "@/lib/sample-case";
-import { atWib, wibDate } from "@/lib/wib";
+import { atWib, wibDate, wibLongDate, wibTime } from "@/lib/wib";
 
 describe("WIB dates", () => {
   it("changes day at midnight in WIB, not in UTC", () => {
@@ -43,5 +43,13 @@ describe("sample case dates", () => {
   it("counts the deadline from the sanction, not from the report", () => {
     const { sanctionedAt } = sampleCaseDates(timing, new Date("2027-01-04T10:00:00+07:00"));
     expect(appealDeadline(sanctionedAt)).toEqual(new Date("2027-01-17T09:00:00+07:00"));
+  });
+});
+
+describe("showing WIB", () => {
+  it("shows the time and date in WIB, whatever the stored offset", () => {
+    expect(wibTime("2027-01-02T05:36:00+00:00")).toBe("12.36");
+    expect(wibLongDate("2027-01-14T17:00:00Z")).toBe("15 Januari 2027");
+    expect(wibLongDate("2026-12-31T16:59:00Z")).toBe("31 Desember 2026");
   });
 });

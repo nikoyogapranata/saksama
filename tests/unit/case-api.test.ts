@@ -2,6 +2,9 @@ import { readFileSync } from "node:fs";
 import type { PGlite } from "@electric-sql/pglite";
 import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { POST as createCase } from "@/app/api/cases/route";
+import { POST as answerCase } from "@/app/api/cases/[id]/answer/route";
+import { POST as checkCase } from "@/app/api/cases/[id]/check/route";
+import { GET as getImage } from "@/app/api/cases/[id]/evidence/[evidenceId]/image/route";
 import { GET as getCase } from "@/app/api/cases/[id]/route";
 import { POST as addEvidence } from "@/app/api/cases/[id]/evidence/route";
 import { POST as readImage } from "@/app/api/cases/[id]/read/route";
@@ -10,7 +13,7 @@ import { deleteCaseFiles } from "@/lib/files";
 import { MAX_IMAGE_BYTES } from "@/lib/image";
 import { mockModel } from "@/lib/mock-model";
 import { PROMPT_VERSION } from "@/lib/read-evidence";
-import { sampleHash } from "@/lib/samples";
+import { sampleCase, sampleHash } from "@/lib/samples";
 import { apiError, dailyLimit, fakeModel } from "./fake-model";
 import { migratedPostgres, rpcOn } from "./postgres";
 
@@ -126,6 +129,18 @@ const add = (id: string, file: string, bytes: Uint8Array = image(file)) => {
   body.set("label", "Foto baru");
   return addEvidence(new Request("http://test", { method: "POST", body }), ctx(id));
 };
+const check = (id: string) => checkCase(post({}), ctx(id));
+const answer = (id: string, body: object) => answerCase(post(body), ctx(id));
+const picture = (id: string, evidenceId: string) =>
+  getImage(new Request("http://test"), { params: Promise.resolve({ id, evidenceId }) });
+const addSample = (id: string) =>
+  addEvidence(
+    new Request("http://test", {
+      method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ sample: true }),
+    }),
+    ctx(id),
+  );
 const usage = async () =>
   (await pg.query("select model, call_count from ai_usage order by model")).rows;
 
@@ -135,7 +150,7 @@ describe("starting Budi's case", () => {
     const response = await createCase(post({ scenario: "budi" }));
     expect(response.status).toBe(201);
     const found = await response.json();
-    expect(found).toMatchObject({ scenario: "budi", state: "baru", notice: null });
+    expect(found).toMatchObject({ reading: true, checked: false, summary: null, rating: null });
     expect(found.evidence).toHaveLength(6);
     expect(fake.files.size).toBe(0);
 
@@ -170,19 +185,24 @@ describe("another visitor", () => {
       (await getCase(new Request("http://test"), ctx(found.id))).status,
       (await read(found.id, found.evidence[1].id)).status,
       (await add(found.id, PHOTO_07)).status,
+      (await addSample(found.id)).status,
+      (await check(found.id)).status,
+      (await answer(found.id, { item: "R5", choice: "none" })).status,
+      (await picture(found.id, found.evidence[1].id)).status,
     ];
+    const allHidden = Array(7).fill(404);
 
     fake.cookies = new Map();
-    expect(await attempts()).toEqual([404, 404, 404]); // no session
+    expect(await attempts()).toEqual(allHidden); // no session
     await start();
-    expect(await attempts()).toEqual([404, 404, 404]); // a different session
+    expect(await attempts()).toEqual(allHidden); // a different session
     expect(calls()).toEqual([0, 0]);
     expect(fake.files.size).toBe(files);
 
     fake.cookies = owner;
     expect(await (await getCase(new Request("http://test"), ctx(found.id))).json()).toEqual(before);
     await pg.exec("update sessions set expires_at = now()");
-    expect(await attempts()).toEqual([404, 404, 404]); // expired
+    expect(await attempts()).toEqual(allHidden); // expired
   });
 });
 
@@ -207,13 +227,15 @@ describe("reading an image", () => {
     const found = await start();
     const after = await (await read(found.id, found.evidence[1].id)).json();
     expect(after.evidence[1]).toMatchObject({
-      read_source: "saved", read_label: "Dibaca AI sebelumnya", read_model: "older-model",
-      facts: [{ statement: "Tersimpan." }],
+      readBy: "Dibaca AI sebelumnya (older-model)",
+      facts: [{ text: "Tersimpan.", time: "Jam 12.04" }],
     });
-    expect(Date.parse(after.evidence[1].read_at)).toBe(Date.parse("2027-01-01T12:00:00Z"));
-    expect(Date.parse(after.evidence[1].facts[0].occurred_at)).toBe(
-      Date.parse(`${after.order_date}T12:04:00+07:00`),
+    const { rows } = await pg.query(
+      `select e.read_at = '2027-01-01T12:00:00Z' as read_at,
+         f.occurred_at = (c.order_date + time '12:04') at time zone 'Asia/Jakarta' as occurred_at
+       from facts f join evidence e on e.id = f.evidence_id join cases c on c.id = e.case_id`,
     );
+    expect(rows).toEqual([{ read_at: true, occurred_at: true }]);
     expect(after.steps[0].summary).toContain("Dibaca AI sebelumnya (older-model)");
     expect(await usage()).toEqual([]);
   });
@@ -226,9 +248,7 @@ describe("reading an image", () => {
     useModels([fact("Langsung.")], []);
     const found = await start();
     const after = await (await read(found.id, found.evidence[1].id)).json();
-    expect(after.evidence[1]).toMatchObject({
-      read_source: "live", read_label: null, read_model: "main",
-    });
+    expect(after.evidence[1]).toMatchObject({ readBy: "Dibaca AI (main)" });
     expect(await usage()).toEqual([{ model: "main", call_count: 1 }]);
   });
 
@@ -242,8 +262,8 @@ describe("reading an image", () => {
     expect((await read(found.id, order, true)).status).toBe(200);
     expect((await read(found.id, order, true)).status).toBe(429);
     const after = await (await getCase(new Request("http://test"), ctx(found.id))).json();
-    expect(after.evidence[1]).toMatchObject({ read_source: "live", facts: [{ statement: "Dua." }] });
-    expect(after.steps.at(-1).status).toBe("failed");
+    expect(after.evidence[1]).toMatchObject({ readBy: "Dibaca AI (main)", facts: [{ text: "Dua." }] });
+    expect(after.steps.at(-1).failed).toBe(true);
   });
 
   it("reads photo 07 live, even when a saved reading exists", async () => {
@@ -252,7 +272,7 @@ describe("reading an image", () => {
     const found = await start();
     const added = await (await add(found.id, PHOTO_07)).json();
     const after = await (await read(found.id, added.evidence[6].id)).json();
-    expect(after.evidence[6]).toMatchObject({ read_source: "live", label: "Foto baru" });
+    expect(after.evidence[6]).toMatchObject({ readBy: "Dibaca AI (main)", label: "Foto baru" });
   });
 
   it("falls back to a saved reading only when both models fail", async () => {
@@ -261,9 +281,7 @@ describe("reading an image", () => {
     const found = await start();
     const added = await (await add(found.id, PHOTO_07)).json();
     const after = await (await read(found.id, added.evidence[6].id)).json();
-    expect(after.evidence[6]).toMatchObject({
-      read_source: "saved_after_failure", read_label: "Hasil tersimpan", read_model: "older-model",
-    });
+    expect(after.evidence[6]).toMatchObject({ readBy: "Hasil tersimpan (older-model)" });
     expect(calls()).toEqual([1, 1]);
     // Google said "main" is used up, so its count jumps to the limit.
     expect(await usage()).toEqual([
@@ -277,7 +295,7 @@ describe("reading an image", () => {
     const order = found.evidence[1].id;
     expect((await read(found.id, order)).status).toBe(503);
     const after = await (await read(found.id, order)).json();
-    expect(after.evidence[1].read_source).toBe("live");
+    expect(after.evidence[1].readBy).toBe("Dibaca AI (main)");
   });
 
   it("frees the image when the file cannot be loaded", async () => {
@@ -294,9 +312,7 @@ describe("reading an image", () => {
     fake.models = [{ name: "mock", model: mockModel() }];
     const found = await start();
     const after = await (await read(found.id, found.evidence[1].id)).json();
-    expect(after.evidence[1]).toMatchObject({
-      read_source: "mock", read_label: "Data tiruan, bukan AI",
-    });
+    expect(after.evidence[1]).toMatchObject({ readBy: "Data tiruan, bukan AI" });
     expect(await usage()).toEqual([]);
   });
 });
@@ -327,5 +343,128 @@ describe("files", () => {
     await expect(deleteCaseFiles(["cases/a/b.png", "samples/a.png"])).rejects.toThrow();
     await expect(deleteCaseFiles(["cases/../samples/a.png"])).rejects.toThrow();
     expect(fake.files.size).toBe(before);
+  });
+});
+
+describe("checking the case", () => {
+  const budi = sampleCase("budi");
+  const withMock = () => {
+    fake.mock = true;
+    fake.models = [{ name: "mock", model: mockModel() }];
+  };
+  /** Budi's case with images 01 to 06 read by the mock model. */
+  async function readCase() {
+    withMock();
+    for (const { file } of [budi.notice, ...budi.evidence]) {
+      fake.files.set(`samples/${sampleHash("budi", file)}${file.slice(-4)}`, image(file));
+    }
+    const found = await start();
+    let view = found;
+    for (const { id } of found.evidence) view = await (await read(found.id, id)).json();
+    expect(view).toMatchObject({ reading: false, readyToCheck: true });
+    return found.id as string;
+  }
+  const checked = async (id: string) => (await check(id)).json();
+
+  it("goes from Belum jelas to Kuat when photo 07 is added", async () => {
+    const id = await readCase();
+    const first = await checked(id);
+    expect(first.rating).toMatchObject({
+      name: "Belum jelas", gaps: [{ reason: "Belum ada foto yang menunjukkan nama gedung." }],
+    });
+    expect(first.question).toMatchObject({ item: "R5", kind: "evidence" });
+    expect(first.question.text).toContain("nama gedung");
+    expect(first.steps.slice(-3)).toMatchObject([
+      { title: "Mencari aturan" }, { title: "Mencocokkan bukti", decidedBy: null },
+      { title: "Memilih langkah berikutnya", decidedBy: "Data tiruan, bukan AI" },
+    ]);
+    const handover = (view: typeof first) =>
+      view.timeline.find((point: { id: string }) => point.id === "handover");
+    expect(handover(first)).toMatchObject({
+      status: "incomplete", time: null, timeNote: "Foto menunjukkan jam 12.36",
+    });
+
+    const added = await (await addSample(id)).json();
+    expect(added).toMatchObject({ checked: false, canUseSamplePhoto: false });
+    expect((await addSample(id)).status).toBe(409);
+    expect((await read(id, added.evidence[6].id)).status).toBe(200);
+    const last = await checked(id);
+    expect(last).toMatchObject({ checked: true, question: null, rating: { name: "Kuat", gaps: [] } });
+    expect(last.rating.meaning).toContain("bukan jaminan");
+    // Even now the time on the photo is only what the photo shows.
+    expect(handover(last)).toMatchObject({ status: "proven", timeNote: "Foto menunjukkan jam 12.36" });
+    expect([...fake.files.keys()].some((path) => path.startsWith("cases/"))).toBe(false);
+  });
+
+  it("continues after Saya tidak punya, and states the gap", async () => {
+    const id = await readCase();
+    await checked(id);
+    expect((await answer(id, { item: "R5", choice: "yes" })).status).toBe(400);
+    expect((await answer(id, { item: "R4", choice: "none" })).status).toBe(409);
+    expect((await answer(id, { item: "R5", choice: "none" })).status).toBe(200);
+    const view = await checked(id);
+    expect(view).toMatchObject({ question: null, rating: { name: "Belum jelas", gaps: [{}] } });
+    expect(view.steps.at(-1)).toMatchObject({ decidedBy: "Dipilih oleh aturan aplikasi" });
+  });
+
+  it("uses the app's rule, and says so, when the AI cannot choose", async () => {
+    const id = await readCase();
+    fake.mock = false;
+    useModels([apiError(503), apiError(503)], [dailyLimit()]);
+    const view = await checked(id);
+    expect(view.question.item).toBe("R5");
+    expect(view.steps.at(-1)).toMatchObject({ decidedBy: "Dipilih oleh aturan aplikasi" });
+  });
+
+  it("uses the app's rule when this session has no AI calls left", async () => {
+    const id = await readCase();
+    fake.mock = false;
+    const calls = useModels([], []);
+    await pg.exec("update sessions set ai_calls = 8");
+    const view = await checked(id);
+    expect(calls()).toEqual([0, 0]);
+    expect(view.question.item).toBe("R5");
+    expect(view.steps.at(-1).decidedBy).toBe("Dipilih oleh aturan aplikasi");
+  });
+
+  it("names the AI only when the AI chose, and pays once for two requests", async () => {
+    const id = await readCase();
+    fake.mock = false;
+    const calls = useModels([{ optionId: "ask:R5", reason: "Nama gedung belum terlihat." }], []);
+    const statuses = (await Promise.all([check(id), check(id)])).map(({ status }) => status);
+    expect(statuses.sort()).toEqual([200, 409]);
+    expect(calls()).toEqual([1, 0]);
+    const view = await checked(id); // already checked, so no new call
+    expect(view.steps.at(-1)).toMatchObject({
+      reason: "Nama gedung belum terlihat.", decidedBy: "Dipilih AI (main)",
+    });
+    expect(await usage()).toEqual([{ model: "main", call_count: 1 }]);
+  });
+
+  it("keeps the question open after a reread", async () => {
+    const id = await readCase();
+    const { evidence } = await checked(id);
+    await read(id, evidence[1].id, true);
+    const view = await checked(id);
+    expect(view.question.item).toBe("R5");
+    expect(view.steps.at(-1).title).toBe("Mencocokkan bukti");
+  });
+
+  it("is refused before everything is read", async () => {
+    expect((await check((await start()).id)).status).toBe(409);
+  });
+
+  it("shows an image only through its own case", async () => {
+    const id = await readCase();
+    const { evidence } = await (await getCase(new Request("http://test"), ctx(id))).json();
+    const response = await picture(id, evidence[1].id);
+    expect(response.headers.get("content-type")).toBe("image/png");
+    expect(response.headers.get("cache-control")).toContain("private");
+    expect((await picture((await start()).id, evidence[1].id)).status).toBe(404);
+  });
+
+  it("never sends hashes or file paths to the browser", async () => {
+    const text = JSON.stringify(await checked(await readCase()));
+    expect(text).not.toMatch(/[0-9a-f]{64}|samples\/|sha256/);
   });
 });

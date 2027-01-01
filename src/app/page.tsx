@@ -1,8 +1,10 @@
+import { StartCase } from "./start-case";
+
 const events = [
   { time: "12.04", text: "Makanan diambil", proven: true },
   { time: "12.21", text: "Sampai di lobi", proven: true },
   { time: "12.22", text: "Menelepon pelanggan 5 kali", proven: true },
-  { time: "12.36", text: "Dititipkan ke satpam. Gedung mana?", proven: false },
+  { time: null, text: "Foto menunjukkan jam 12.36. Gedung mana?", proven: false },
   { time: "12.37", text: "Memberi tahu pelanggan lewat chat", proven: true },
 ];
 
@@ -30,7 +32,7 @@ export default function Home() {
 
         <ol className="mt-6">
           {events.map((event, index) => (
-            <li key={event.time} className="relative flex gap-4 pb-6 last:pb-0">
+            <li key={event.text} className="relative flex gap-4 pb-6 last:pb-0">
               {index < events.length - 1 && (
                 <span
                   aria-hidden="true"
@@ -45,7 +47,9 @@ export default function Home() {
               />
               <div>
                 <p>
-                  <span className="font-bold tabular-nums">{event.time}</span>{" "}
+                  {event.time && (
+                    <span className="font-bold tabular-nums">{event.time} </span>
+                  )}
                   {event.text}
                 </p>
                 <p className="text-sm text-redup">
@@ -56,13 +60,7 @@ export default function Home() {
           ))}
         </ol>
 
-        <button
-          type="button"
-          disabled
-          className="mt-10 min-h-14 w-full rounded-lg bg-marka px-5 text-lg font-bold disabled:cursor-not-allowed"
-        >
-          Coba kasus Budi (segera)
-        </button>
+        <StartCase />
         <p className="mt-4 text-sm leading-relaxed text-redup">
           Demo ini memakai data tiruan dan platform fiktif. Jangan unggah data
           asli.
